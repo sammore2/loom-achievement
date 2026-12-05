@@ -64,5 +64,6 @@
       },
       "scope": "world"
     }
-  ]
+  ],
+  "manifest": "https://github.com/sammore2/loom-achievement/releases/latest/download/addon.json"
 }
