@@ -1,0 +1,503 @@
+{
+  "LOOM_ACH": {
+    "Achievement": {
+      "Audio": "Custom audio (optional)",
+      "DefaultDescription": "A memorable deed this session.",
+      "Delete": "Delete Achievement",
+      "DeleteConfirm": "Delete \"{title}\"?",
+      "Error": {
+        "NeedObjective": "Select the objective linked to the achievement.",
+        "NeedQuest": "Select the quest linked to the achievement."
+      },
+      "Fire": "Show to the table",
+      "Icon": "Icon (fa-solid or image)",
+      "InheritTheme": "Inherited from the banner template",
+      "Kicker": "Subtitle / Kicker (optional)",
+      "LinkedObjective": "Linked requirement",
+      "LinkedQuest": "Linked quest",
+      "Points": "{n} pts",
+      "PointsLabel": "Points",
+      "Preview": "Test preview",
+      "Saved": "Achievement saved!",
+      "SelectOrCreate": "Select or create an achievement.",
+      "TableDefault": "Table default",
+      "Theme": "Banner template",
+      "Title": "Achievement title",
+      "Trigger": "Automatic trigger",
+      "TriggerManual": "Manual (GM button)",
+      "TriggerObjective": "On requirement completion",
+      "TriggerQuest": "On quest completion"
+    },
+    "Appearance": {
+      "Form": {
+        "Accent": "Accent color (optional)",
+        "Background": "Details panel background image",
+        "BackgroundPlaceholder": "Loom file path or URL",
+        "Base": "Base style",
+        "Name": "Name",
+        "NamePlaceholder": "Style name",
+        "SaveAsNew": "Save as new"
+      },
+      "Msg": {
+        "BadImage": "Choose a Loom image or enter an HTTP(S) URL.",
+        "NeedName": "Give the style a name."
+      },
+      "SaveFailed": "Could not save the quest appearance.",
+      "crimson": "Crimson",
+      "cyberpunk": "Cyberpunk",
+      "gothic": "Dark Gothic",
+      "medieval": "Medieval Fantasy"
+    },
+    "Banner": {
+      "NewAchievement": "New Achievement",
+      "Unlocked": "Achievement Unlocked!"
+    },
+    "Category": {
+      "main": "Main",
+      "personal": "Personal",
+      "side": "Side"
+    },
+    "Check": {
+      "Ability": "Ability",
+      "Attributes": "Attributes",
+      "DC": "DC",
+      "Difficulty": "Difficulty",
+      "FirstTrait": "First trait",
+      "Kind": "Test type",
+      "Optional": "Optional",
+      "Remove": "Remove test",
+      "SecondTrait": "Second trait",
+      "Select": "Select",
+      "Skill": "Skill",
+      "Skills": "Skills",
+      "System": "System"
+    },
+    "Client": {
+      "AcceptMessage": "Wants to accept the quest: {title}",
+      "AcceptSaveFailed": "Could not save the quest acceptance.",
+      "AcceptSendFailed": "Could not send the quest acceptance.",
+      "GMOnly": "Only the GM can manage Quests and Achievements.",
+      "NoSession": "The player's session is not available.",
+      "OpenManagerFailed": "Could not open the GM Panel.",
+      "OpenQuestLogFailed": "Could not open the Quest Log.",
+      "QuestReserved": "This quest is reserved for the characters chosen by the GM.",
+      "RollRecordFailed": "Could not record the quest objective."
+    },
+    "Keybind": {
+      "Category": "Quests & Achievements",
+      "OpenManager": "Open Quests & Achievements Panel (GM)",
+      "ToggleTracker": "Toggle Quest Tracker"
+    },
+    "Live": {
+      "AchievementsHeading": "Table achievements",
+      "AddProgress": "Add progress",
+      "Character": "Character",
+      "Characters": "characters",
+      "Complete": "Complete",
+      "ContributorLabel": "Contributing character",
+      "HiddenQuest": "Hidden",
+      "Hide": "Hide",
+      "Msg": {
+        "Completed": "Quest completed.",
+        "CompletedDelivered": "Quest completed. Items delivered: {n}.",
+        "CompletedPickRecipients": "Quest completed. Choose who receives the items.",
+        "Fired": "Achievement shown to the table!",
+        "PickCharacter": "Choose the character to record the contribution."
+      },
+      "NewAchievement": "New achievement",
+      "NewQuest": "New quest",
+      "NoAchievementsText": "Create an achievement to celebrate the table's deeds.",
+      "NoAchievementsTitle": "No achievements yet",
+      "NoQuestsText": "Create a quest to track objectives and hand out rewards.",
+      "NoQuestsTitle": "No quests in progress",
+      "NoRequirements": "No requirements",
+      "PendingItems": "Items pending delivery.",
+      "Preview": "Preview",
+      "QuestsHeading": "Quests in play",
+      "RemoveProgress": "Remove progress",
+      "ResumeDelivery": "Resume delivery",
+      "Reveal": "Reveal",
+      "SetRecipients": "Choose recipients",
+      "Show": "Show",
+      "ShowAgain": "Show again",
+      "TargetLabel": "Optional achievement recipient",
+      "TargetPlaceholder": "Optional recipient · player or group",
+      "ToggleDone": "Mark / unmark as done",
+      "ToggleVisibility": "Hide / reveal"
+    },
+    "Manager": {
+      "Close": "Close GM Panel",
+      "Delete": "Delete",
+      "Msg": {
+        "AchievementUpdateFailed": "Could not update the achievement.",
+        "DropFailed": "Could not use the dropped item.",
+        "DropItem": "Drag a Loom item onto the rewards area.",
+        "QuestSaveFailed": "Could not save the quest.",
+        "QuestUpdateFailed": "Could not update the quest."
+      },
+      "NoFilePicker": "FilePicker is not available here.",
+      "PickAudio": "Choose achievement audio",
+      "PickFile": "Choose file",
+      "PickImage": "Choose icon / image",
+      "Save": "Save",
+      "SaveChanges": "Save changes",
+      "Tab": {
+        "achievements": "Achievements",
+        "appearance": "Appearance",
+        "live": "Live",
+        "quests": "Quests",
+        "themes": "Banners"
+      },
+      "Title": "GM Panel"
+    },
+    "Menu": {
+      "Manager": "Quests & Achievements (GM)"
+    },
+    "Objective": {
+      "CharacterCount": "{current}/{target} characters",
+      "Done": "Done",
+      "Hidden": "Hidden",
+      "Pending": "Pending"
+    },
+    "ObjectiveMode": {
+      "actors": "Distinct characters",
+      "allActors": "Whole group · manual",
+      "allRoll": "Whole group · rolls",
+      "counter": "Manual counter",
+      "groupRoll": "Rolls from distinct characters",
+      "item": "Hold quest item",
+      "roll": "Roll"
+    },
+    "QuestEditor": {
+      "ActorUnavailable": "Character unavailable",
+      "AddCheck": "Add test",
+      "AddObjective": "Requirement",
+      "AnyCheck": "Any of these tests can complete the objective, as long as it belongs to the active system.",
+      "AutoComplete": "Complete and deliver items when every objective is done",
+      "Category": "Category",
+      "CategoryMain": "Main",
+      "CategoryPersonal": "Personal",
+      "CategorySide": "Side",
+      "Current": "Current",
+      "Delete": "Delete Quest",
+      "DeleteConfirm": "Delete \"{title}\"?",
+      "Description": "Description / Notes",
+      "Display": "Display",
+      "Error": {
+        "BadCheck": "Choose the test traits and enter a valid DC or difficulty.",
+        "BadQuantity": "Items per character must be between 1 and 99.",
+        "NeedCheck": "Add a system test to every roll objective.",
+        "NeedQuestItem": "Choose the quest item for every “Hold quest item” objective.",
+        "NotEnoughParticipants": "Select enough participants for the group objectives."
+      },
+      "Giver": "Who offers the quest?",
+      "Gold": "Gold / Coins",
+      "Icon": "Icon / Portrait (fa-solid or image)",
+      "KeepTracked": "Keep in the Tracker after completion",
+      "KeepTrackedHint": "When unchecked, the quest leaves the Tracker on completion and stays in the Quest Log.",
+      "LegacyCheck": "Previous test: {label}. Add a system test to replace it.",
+      "LegacyReward": "Old reward with no linked item",
+      "MissingQuestItem": "(item no longer exists)",
+      "NeedCheck": "Add at least one system test for this objective.",
+      "NewObjective": "New objective",
+      "NoGiver": "No quest giver",
+      "NoItemFound": "No table item with that name.",
+      "NoQuestItems": "No quest items yet. Create an item of type “Quest Item” in the Items sidebar.",
+      "ObjectivePlaceholder": "Objective...",
+      "ObjectiveType": "Objective type",
+      "Objectives": "Requirements / Objectives",
+      "Participants": "Who can complete it?",
+      "ParticipantsHint": "Leave empty to let any character at the table contribute.",
+      "PickQuestItem": "Choose a quest item…",
+      "Qty": "Qty.",
+      "QtyLabel": "Quantity per character",
+      "QuestItem": "Quest item",
+      "QuestItemHint": "Completes on its own when the participants hold the target amount in their sheets.",
+      "Recipients": "Who receives the items?",
+      "RecipientsHint": "Leave empty to give the items to the selected participants. If the quest is open to the whole table, delivery waits for your choice.",
+      "RemoveReward": "Remove reward",
+      "ResetConfirm": "Reset this quest's objectives to start over?",
+      "ResetProgress": "Reset progress",
+      "RewardDrop": "Drag an item from the table or the Library here",
+      "RewardSearchLabel": "Search table items",
+      "RewardSearchPlaceholder": "Search table items by name",
+      "Rewards": "Rewards (Gold / XP / Items)",
+      "Saved": "Quest saved!",
+      "SelectOrCreate": "Select or create a quest.",
+      "Status": "Status",
+      "StatusHidden": "Inactive / Hidden (GM only)",
+      "Target": "Target",
+      "Title": "Quest title",
+      "UnlinkedItem": "Unlinked item"
+    },
+    "QuestItem": {
+      "Badge": "Quest Item",
+      "Consume": "Removed from the sheet when the quest is completed",
+      "Description": "Description",
+      "Loading": "Loading…",
+      "Name": "Name",
+      "NotUsed": "No quest uses this item yet.",
+      "Quantity": "Quantity",
+      "UsedBy": "Used by"
+    },
+    "QuestLog": {
+      "Accept": "Accept quest",
+      "AcceptFailed": "Could not accept the quest.",
+      "AcceptSent": "Acceptance sent",
+      "AcceptSentToast": "Acceptance sent. The quest starts once the GM is connected.",
+      "ChooseActor": "Roll quest test",
+      "ChooseTest": "Quest test",
+      "Close": "Close Quest Log",
+      "Description": "Description",
+      "DetailsLabel": "Quest details",
+      "Edit": "Edit",
+      "EmptyFilter": "No quests in this filter.",
+      "Filter": {
+        "active": "In progress",
+        "all": "All",
+        "available": "Available",
+        "completed": "Completed",
+        "scene": "In this scene"
+      },
+      "FiltersLabel": "Quest Log filters",
+      "FirstObjective": "First objective",
+      "GMPanel": "GM Panel",
+      "Gold": "{n} Gold",
+      "ListLabel": "Quest list",
+      "NewQuest": "New Quest",
+      "NoEligible": "None of your characters can make this test.",
+      "NoObjectives": "No objectives listed.",
+      "NoSelector": "Loom's character picker is unavailable.",
+      "NoneSelected": "No quest selected.",
+      "ObjectiveFailed": "Could not update the objective.",
+      "Objectives": "Objectives",
+      "OfferedBy": "Offered by {name}",
+      "Rewards": "Rewards",
+      "RollFailed": "Could not open the test.",
+      "RollTest": "Roll test",
+      "Sending": "Sending…",
+      "Title": "Quest Log",
+      "Track": "Track on HUD",
+      "Untrack": "Stop tracking"
+    },
+    "Reward": {
+      "Collection": "Item collection",
+      "Error": {
+        "EmptyCollection": "This collection has no items yet.",
+        "EntryNoItemData": "The Library entry does not contain item data.",
+        "Inventory": "Could not read the character's inventory.",
+        "ItemUnavailable": "The selected item is not available at this table.",
+        "NoCollections": "The table Library has no item collections available.",
+        "NoReference": "Select an item from the table or enter a Library UUID.",
+        "NotLibraryItem": "That UUID does not point to a Library item."
+      },
+      "Item": "Reward item",
+      "Library": "Library"
+    },
+    "Roll": {
+      "Error": {
+        "MissingTrait": "The sheet does not have the trait {trait}.",
+        "MissingValue": "The sheet does not have {label}.",
+        "NeedVampire": "Choose a character with a Vampire V5 sheet for this test.",
+        "SrdNotLoaded": "The SRD 5e system has not loaded yet.",
+        "WodNotLoaded": "The Vampire V5 system has not loaded yet."
+      }
+    },
+    "RollMode": {
+      "d20": "D&D / d20 · Total ≥ DC",
+      "vtm": "Vampire V5 · Successes ≥ difficulty"
+    },
+    "Scene": {
+      "Empty": "Create a quest in the GM Panel to link it to this scene.",
+      "Hint": "Check the quests and objectives that should be highlighted while this scene is active.",
+      "Legend": "Scene quests",
+      "MoreResults": "+{n} more, keep typing to narrow it down.",
+      "NoMatch": "No quest matches the search.",
+      "NoneLinked": "No quest linked yet. Search above to add one.",
+      "Remove": "Remove from scene",
+      "Save": "Save scene links",
+      "SaveFailed": "Could not save the scene links.",
+      "Saved": "Scene quests saved.",
+      "Search": "Search quests to add…"
+    },
+    "Settings": {
+      "playSound": {
+        "Hint": "Plays the audio set on the achievement/template when it fires.",
+        "Name": "Play a sound when an achievement unlocks"
+      },
+      "showTracker": {
+        "Hint": "Shows the compact panel of active quests in the top-right corner.",
+        "Name": "Show Quest Tracker on the HUD"
+      },
+      "theaterBehavior": {
+        "Choices": {
+          "compact": "Collapse automatically (small pill)",
+          "hide": "Hide the tracker (banners only)",
+          "keep": "Keep it visible"
+        },
+        "Hint": "Sets how the Quest Tracker behaves while Theater Mode is active.",
+        "Name": "Theater Mode behavior"
+      }
+    },
+    "Status": {
+      "active": "Active",
+      "available": "Available",
+      "completed": "Completed",
+      "failed": "Failed",
+      "hidden": "Hidden"
+    },
+    "System": {
+      "srd5e": "D&D / SRD 5e",
+      "wod5e": "Vampire: The Masquerade V5"
+    },
+    "Theme": {
+      "Audio": "Default audio (optional)",
+      "Color": {
+        "accent": "Glow / Accent",
+        "bg": "Background 1",
+        "bgSecondary": "Background 2",
+        "border": "Border",
+        "subtext": "Description",
+        "text": "Title"
+      },
+      "Copied": "Template JSON copied to the clipboard!",
+      "CustomCss": "Optional extra CSS (applied to the banner)",
+      "CustomCssPlaceholder": "e.g. letter-spacing: 0.03em;",
+      "Default": {
+        "Badge": "Default",
+        "fantasyClassic": "Golden Epic",
+        "gothicCrimson": "Crimson Gothic",
+        "gothicCrimsonKicker": "Chronicle & Blood",
+        "minimalDark": "Dark Minimal",
+        "minimalDarkKicker": "Milestone Reached"
+      },
+      "DefaultSet": "Template \"{name}\" set as the table default.",
+      "Duration": "Duration (ms)",
+      "Export": "Export JSON",
+      "Font": {
+        "cinzel": "Epic / Display (Cinzel)",
+        "cormorant": "Gothic / Editorial (Cormorant)",
+        "inherit": "Interface Default (Loom)",
+        "mono": "Terminal / Sci-Fi (Mono)"
+      },
+      "FontLabel": "Typography",
+      "KeepOne": "Keep at least one template.",
+      "Kicker": "Subtitle / Kicker",
+      "Name": "Template name",
+      "New": "New template",
+      "Palette": "Color palette (Background 1 / Background 2 / Border / Glow / Title / Description)",
+      "Position": {
+        "bottomCenter": "Bottom Center",
+        "topCenter": "Top Center",
+        "topRight": "Top Right"
+      },
+      "PositionLabel": "Screen position",
+      "Sample": {
+        "Description": "Accomplished a memorable deed during the session.",
+        "TestDescription": "Preview of the selected banner template.",
+        "Title": "Legendary Milestone"
+      },
+      "Save": "Save template",
+      "Saved": "Template saved!",
+      "SetDefault": "Set as default",
+      "Shape": {
+        "circle": "Circle",
+        "diamond": "Diamond",
+        "shield": "Shield",
+        "square": "Square"
+      },
+      "ShapeLabel": "Icon frame",
+      "Template": {
+        "cyberNeon": "Cyber / Sci-Fi (Neon)",
+        "fantasyEpic": "Epic / Fantasy",
+        "gothicHorror": "Gothic / Horror",
+        "minimalParchment": "Minimal / Parchment"
+      },
+      "TemplateLabel": "Layout template",
+      "Test": "Test on screen"
+    },
+    "Tracker": {
+      "Collapse": "Collapse / Expand",
+      "Empty": "No quests being tracked.",
+      "FromScene": "In scene",
+      "Manage": "Manage Quests & Achievements",
+      "OpenQuestLog": "Open Quest Log",
+      "Title": "Tracker"
+    },
+    "Traits": {
+      "d20Abilities": {
+        "cha": "Charisma",
+        "con": "Constitution",
+        "dex": "Dexterity",
+        "int": "Intelligence",
+        "str": "Strength",
+        "wis": "Wisdom"
+      },
+      "d20Skills": {
+        "acrobatics": "Acrobatics",
+        "animalHandling": "Animal Handling",
+        "arcana": "Arcana",
+        "athletics": "Athletics",
+        "deception": "Deception",
+        "history": "History",
+        "insight": "Insight",
+        "intimidation": "Intimidation",
+        "investigation": "Investigation",
+        "medicine": "Medicine",
+        "nature": "Nature",
+        "perception": "Perception",
+        "performance": "Performance",
+        "persuasion": "Persuasion",
+        "religion": "Religion",
+        "sleightOfHand": "Sleight of Hand",
+        "stealth": "Stealth",
+        "survival": "Survival"
+      },
+      "vtmAttributes": {
+        "charisma": "Charisma",
+        "composure": "Composure",
+        "dexterity": "Dexterity",
+        "intelligence": "Intelligence",
+        "manipulation": "Manipulation",
+        "resolve": "Resolve",
+        "stamina": "Stamina",
+        "strength": "Strength",
+        "wits": "Wits"
+      },
+      "vtmSkills": {
+        "academics": "Academics",
+        "animalken": "Animal Ken",
+        "athletics": "Athletics",
+        "awareness": "Awareness",
+        "brawl": "Brawl",
+        "craft": "Craft",
+        "drive": "Drive",
+        "etiquette": "Etiquette",
+        "finance": "Finance",
+        "firearms": "Firearms",
+        "insight": "Insight",
+        "intimidation": "Intimidation",
+        "investigation": "Investigation",
+        "larceny": "Larceny",
+        "leadership": "Leadership",
+        "medicine": "Medicine",
+        "melee": "Melee",
+        "occult": "Occult",
+        "performance": "Performance",
+        "persuasion": "Persuasion",
+        "politics": "Politics",
+        "science": "Science",
+        "stealth": "Stealth",
+        "streetwise": "Streetwise",
+        "subterfuge": "Subterfuge",
+        "survival": "Survival",
+        "technology": "Technology"
+      }
+    }
+  },
+  "loom-achievement": {
+    "ItemTypes": {
+      "questItem": "Quest Item"
+    }
+  }
+}

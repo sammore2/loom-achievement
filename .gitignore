@@ -1,0 +1,6 @@
+.idea
+.dev/*.png
+.dev/*.html
+.dev/quest-preview.mjs
+.dev/prepare-quest-art.cjs
+*.zip

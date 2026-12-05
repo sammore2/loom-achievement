@@ -1,0 +1,503 @@
+{
+  "LOOM_ACH": {
+    "Achievement": {
+      "Audio": "Áudio customizado (opcional)",
+      "DefaultDescription": "Feito memorável na sessão.",
+      "Delete": "Excluir Achievement",
+      "DeleteConfirm": "Excluir \"{title}\"?",
+      "Error": {
+        "NeedObjective": "Selecione o objetivo vinculado à conquista.",
+        "NeedQuest": "Selecione a missão vinculada à conquista."
+      },
+      "Fire": "Soltar na mesa",
+      "Icon": "Ícone (fa-solid ou imagem)",
+      "InheritTheme": "Herda do modelo",
+      "Kicker": "Subtítulo / Kicker (opcional)",
+      "LinkedObjective": "Requisito vinculado",
+      "LinkedQuest": "Quest vinculada",
+      "Points": "{n} pts",
+      "PointsLabel": "Pontos",
+      "Preview": "Testar preview",
+      "Saved": "Achievement salvo!",
+      "SelectOrCreate": "Selecione ou crie uma conquista.",
+      "TableDefault": "Padrão da mesa",
+      "Theme": "Modelo visual do banner",
+      "Title": "Título do Achievement",
+      "Trigger": "Disparo automático",
+      "TriggerManual": "Manual (botão do Mestre)",
+      "TriggerObjective": "Ao completar Requisito",
+      "TriggerQuest": "Ao completar Quest"
+    },
+    "Appearance": {
+      "Form": {
+        "Accent": "Cor de destaque (opcional)",
+        "Background": "Imagem de fundo do painel de detalhes",
+        "BackgroundPlaceholder": "Caminho de arquivo do Loom ou URL",
+        "Base": "Estilo base",
+        "Name": "Nome",
+        "NamePlaceholder": "Nome do estilo",
+        "SaveAsNew": "Salvar como novo"
+      },
+      "Msg": {
+        "BadImage": "Escolha uma imagem do Loom ou informe uma URL HTTP(S).",
+        "NeedName": "Dê um nome ao estilo."
+      },
+      "SaveFailed": "Não foi possível salvar a aparência das missões.",
+      "crimson": "Carmesim",
+      "cyberpunk": "Cyberpunk",
+      "gothic": "Gótico Sombrio",
+      "medieval": "Fantasia Medieval"
+    },
+    "Banner": {
+      "NewAchievement": "Nova Conquista",
+      "Unlocked": "Conquista Desbloqueada!"
+    },
+    "Category": {
+      "main": "Principal",
+      "personal": "Pessoais",
+      "side": "Secundárias"
+    },
+    "Check": {
+      "Ability": "Atributo",
+      "Attributes": "Atributos",
+      "DC": "CD",
+      "Difficulty": "Dificuldade",
+      "FirstTrait": "Primeiro traço",
+      "Kind": "Tipo de teste",
+      "Optional": "Opcional",
+      "Remove": "Remover teste",
+      "SecondTrait": "Segundo traço",
+      "Select": "Selecione",
+      "Skill": "Perícia",
+      "Skills": "Perícias",
+      "System": "Sistema"
+    },
+    "Client": {
+      "AcceptMessage": "Quer aceitar a missão: {title}",
+      "AcceptSaveFailed": "Não foi possível salvar o aceite da missão.",
+      "AcceptSendFailed": "Não foi possível enviar o aceite da missão.",
+      "GMOnly": "Apenas o Mestre pode gerenciar Quests e Achievements.",
+      "NoSession": "A sessão do jogador não está disponível.",
+      "OpenManagerFailed": "Não foi possível abrir o Painel do Mestre.",
+      "OpenQuestLogFailed": "Não foi possível abrir o Quest Log.",
+      "QuestReserved": "Esta missão está reservada aos personagens selecionados pelo Mestre.",
+      "RollRecordFailed": "Não foi possível registrar o objetivo da missão."
+    },
+    "Keybind": {
+      "Category": "Quests & Achievements",
+      "OpenManager": "Abrir Painel de Quests & Achievements (GM)",
+      "ToggleTracker": "Alternar Quest Tracker"
+    },
+    "Live": {
+      "AchievementsHeading": "Conquistas da mesa",
+      "AddProgress": "Registrar progresso",
+      "Character": "Personagem",
+      "Characters": "personagens",
+      "Complete": "Concluir",
+      "ContributorLabel": "Personagem que contribuiu",
+      "HiddenQuest": "Oculta",
+      "Hide": "Ocultar",
+      "Msg": {
+        "Completed": "Missão concluída.",
+        "CompletedDelivered": "Missão concluída. Itens entregues: {n}.",
+        "CompletedPickRecipients": "Missão concluída. Escolha quem recebe os itens.",
+        "Fired": "Achievement disparado para a mesa!",
+        "PickCharacter": "Escolha o personagem para registrar a contribuição."
+      },
+      "NewAchievement": "Nova conquista",
+      "NewQuest": "Nova missão",
+      "NoAchievementsText": "Crie uma conquista para celebrar os feitos da mesa.",
+      "NoAchievementsTitle": "Nenhuma conquista cadastrada",
+      "NoQuestsText": "Crie uma missão para acompanhar objetivos e entregar recompensas.",
+      "NoQuestsTitle": "Nenhuma missão em andamento",
+      "NoRequirements": "Sem requisitos",
+      "PendingItems": "Itens pendentes de entrega.",
+      "Preview": "Prévia",
+      "QuestsHeading": "Missões em jogo",
+      "RemoveProgress": "Remover progresso",
+      "ResumeDelivery": "Retomar entrega",
+      "Reveal": "Revelar",
+      "SetRecipients": "Definir quem recebe",
+      "Show": "Exibir",
+      "ShowAgain": "Exibir novamente",
+      "TargetLabel": "Destinatário opcional da conquista",
+      "TargetPlaceholder": "Destinatário opcional · jogador ou grupo",
+      "ToggleDone": "Marcar / desmarcar como concluído",
+      "ToggleVisibility": "Ocultar / revelar"
+    },
+    "Manager": {
+      "Close": "Fechar Painel do Mestre",
+      "Delete": "Excluir",
+      "Msg": {
+        "AchievementUpdateFailed": "Não foi possível atualizar a conquista.",
+        "DropFailed": "Não foi possível usar o item arrastado.",
+        "DropItem": "Arraste um item do Loom para a área de recompensas.",
+        "QuestSaveFailed": "Não foi possível salvar a missão.",
+        "QuestUpdateFailed": "Não foi possível atualizar a missão."
+      },
+      "NoFilePicker": "FilePicker não disponível neste contexto.",
+      "PickAudio": "Escolher áudio do Achievement",
+      "PickFile": "Escolher arquivo",
+      "PickImage": "Escolher ícone / imagem",
+      "Save": "Salvar",
+      "SaveChanges": "Salvar alterações",
+      "Tab": {
+        "achievements": "Conquistas",
+        "appearance": "Aparência",
+        "live": "Ao vivo",
+        "quests": "Missões",
+        "themes": "Banners"
+      },
+      "Title": "Painel do Mestre"
+    },
+    "Menu": {
+      "Manager": "Quests & Achievements (GM)"
+    },
+    "Objective": {
+      "CharacterCount": "{current}/{target} personagens",
+      "Done": "Concluído",
+      "Hidden": "Oculto",
+      "Pending": "Pendente"
+    },
+    "ObjectiveMode": {
+      "actors": "Personagens distintos",
+      "allActors": "Todo o grupo · manual",
+      "allRoll": "Todo o grupo · rolagens",
+      "counter": "Contador manual",
+      "groupRoll": "Rolagens de personagens distintos",
+      "item": "Possuir item de missão",
+      "roll": "Rolagem"
+    },
+    "QuestEditor": {
+      "ActorUnavailable": "Personagem indisponível",
+      "AddCheck": "Adicionar teste",
+      "AddObjective": "Requisito",
+      "AnyCheck": "Qualquer um destes testes pode cumprir o objetivo, desde que pertença ao sistema ativo.",
+      "AutoComplete": "Concluir e entregar itens ao completar todos os objetivos",
+      "Category": "Categoria",
+      "CategoryMain": "Principal",
+      "CategoryPersonal": "Pessoal",
+      "CategorySide": "Secundária",
+      "Current": "Atual",
+      "Delete": "Excluir Quest",
+      "DeleteConfirm": "Deseja excluir \"{title}\"?",
+      "Description": "Descrição / Notas",
+      "Display": "Exibição",
+      "Error": {
+        "BadCheck": "Escolha os traços do teste e informe uma CD ou dificuldade válida.",
+        "BadQuantity": "A quantidade de itens por personagem deve ficar entre 1 e 99.",
+        "NeedCheck": "Adicione um teste do sistema para cada objetivo de rolagem.",
+        "NeedQuestItem": "Escolha o item de missão em todo objetivo “Possuir item de missão”.",
+        "NotEnoughParticipants": "Selecione participantes suficientes para os objetivos de grupo."
+      },
+      "Giver": "Quem oferece a missão?",
+      "Gold": "Ouro / Moedas",
+      "Icon": "Ícone / Retrato (fa-solid ou imagem)",
+      "KeepTracked": "Manter no Tracker depois de concluir",
+      "KeepTrackedHint": "Desmarcado, a missão sai do Tracker ao concluir e fica no Quest Log.",
+      "LegacyCheck": "Teste anterior: {label}. Adicione um teste do sistema para substituí-lo.",
+      "LegacyReward": "Recompensa antiga sem item vinculado",
+      "MissingQuestItem": "(o item não existe mais)",
+      "NeedCheck": "Adicione pelo menos um teste do sistema para este objetivo.",
+      "NewObjective": "Novo objetivo",
+      "NoGiver": "Sem ofertante",
+      "NoItemFound": "Nenhum item da mesa com esse nome.",
+      "NoQuestItems": "Nenhum item de missão ainda. Crie um item do tipo “Quest Item” na aba de Itens.",
+      "ObjectivePlaceholder": "Objetivo...",
+      "ObjectiveType": "Tipo de objetivo",
+      "Objectives": "Requisitos / Objetivos",
+      "Participants": "Quem pode cumprir?",
+      "ParticipantsHint": "Em branco, qualquer personagem da mesa pode contribuir.",
+      "PickQuestItem": "Escolha um item de missão…",
+      "Qty": "Qtd.",
+      "QtyLabel": "Quantidade por personagem",
+      "QuestItem": "Item de missão",
+      "QuestItemHint": "Completa sozinho quando os participantes tiverem a quantidade nas fichas.",
+      "Recipients": "Quem recebe os itens?",
+      "RecipientsHint": "Em branco, os participantes selecionados recebem os itens. Se a missão estiver aberta à mesa, a entrega aguarda sua escolha.",
+      "RemoveReward": "Remover recompensa",
+      "ResetConfirm": "Zerar os objetivos desta missão para começar de novo?",
+      "ResetProgress": "Reiniciar progresso",
+      "RewardDrop": "Arraste um item da mesa ou da Biblioteca para cá",
+      "RewardSearchLabel": "Buscar itens da mesa",
+      "RewardSearchPlaceholder": "Buscar itens da mesa pelo nome",
+      "Rewards": "Recompensas (Ouro / XP / Itens)",
+      "Saved": "Quest salva!",
+      "SelectOrCreate": "Selecione ou crie uma quest.",
+      "Status": "Status",
+      "StatusHidden": "Inativa / Oculta (só Mestre)",
+      "Target": "Meta",
+      "Title": "Título da Quest",
+      "UnlinkedItem": "Item sem vínculo"
+    },
+    "QuestItem": {
+      "Badge": "Quest Item",
+      "Consume": "Sai da ficha quando a missão for concluída",
+      "Description": "Descrição",
+      "Loading": "Carregando…",
+      "Name": "Nome",
+      "NotUsed": "Nenhuma missão usa este item ainda.",
+      "Quantity": "Quantidade",
+      "UsedBy": "Usado em"
+    },
+    "QuestLog": {
+      "Accept": "Aceitar missão",
+      "AcceptFailed": "Não foi possível aceitar a missão.",
+      "AcceptSent": "Aceite enviado",
+      "AcceptSentToast": "Aceite enviado. A missão entra em andamento quando o Mestre estiver conectado.",
+      "ChooseActor": "Rolar teste da missão",
+      "ChooseTest": "Teste da missão",
+      "Close": "Fechar Quest Log",
+      "Description": "Descrição",
+      "DetailsLabel": "Detalhes da missão",
+      "Edit": "Editar",
+      "EmptyFilter": "Nenhuma missão neste filtro.",
+      "Filter": {
+        "active": "Em andamento",
+        "all": "Todas",
+        "available": "Disponíveis",
+        "completed": "Concluídas",
+        "scene": "Nesta cena"
+      },
+      "FiltersLabel": "Filtros do Quest Log",
+      "FirstObjective": "Primeiro objetivo",
+      "GMPanel": "Painel GM",
+      "Gold": "{n} Ouro",
+      "ListLabel": "Lista de missões",
+      "NewQuest": "Nova Quest",
+      "NoEligible": "Nenhum personagem seu pode fazer este teste.",
+      "NoObjectives": "Sem objetivos listados.",
+      "NoSelector": "O seletor de personagem do Loom está indisponível.",
+      "NoneSelected": "Nenhuma missão selecionada.",
+      "ObjectiveFailed": "Não foi possível atualizar o objetivo.",
+      "Objectives": "Objetivos",
+      "OfferedBy": "Oferecida por {name}",
+      "Rewards": "Recompensas",
+      "RollFailed": "Não foi possível abrir o teste.",
+      "RollTest": "Rolar teste",
+      "Sending": "Enviando…",
+      "Title": "Quest Log",
+      "Track": "Rastrear no HUD",
+      "Untrack": "Parar de rastrear"
+    },
+    "Reward": {
+      "Collection": "Coleção de itens",
+      "Error": {
+        "EmptyCollection": "Essa coleção ainda não tem itens.",
+        "EntryNoItemData": "A entrada da Biblioteca não contém os dados de um item.",
+        "Inventory": "Não foi possível consultar o inventário do personagem.",
+        "ItemUnavailable": "O item selecionado não está disponível na mesa.",
+        "NoCollections": "A Biblioteca da mesa não tem coleções de itens disponíveis.",
+        "NoReference": "Selecione um item da mesa ou informe um UUID da Biblioteca.",
+        "NotLibraryItem": "O UUID informado não aponta para um item da Biblioteca."
+      },
+      "Item": "Item de recompensa",
+      "Library": "Biblioteca"
+    },
+    "Roll": {
+      "Error": {
+        "MissingTrait": "A ficha não tem o traço {trait}.",
+        "MissingValue": "A ficha não tem {label}.",
+        "NeedVampire": "Escolha um personagem com ficha de Vampiro V5 para este teste.",
+        "SrdNotLoaded": "O sistema SRD 5e ainda não carregou.",
+        "WodNotLoaded": "O sistema Vampiro V5 ainda não carregou."
+      }
+    },
+    "RollMode": {
+      "d20": "D&D / d20 · Total ≥ CD",
+      "vtm": "Vampiro V5 · Sucessos ≥ dificuldade"
+    },
+    "Scene": {
+      "Empty": "Crie uma missão no Painel do Mestre para vinculá-la a esta cena.",
+      "Hint": "Marque as missões e os objetivos que devem ganhar destaque quando esta cena estiver ativa.",
+      "Legend": "Quests da cena",
+      "MoreResults": "+{n} outras, continue digitando para filtrar.",
+      "NoMatch": "Nenhuma quest encontrada.",
+      "NoneLinked": "Nenhuma quest vinculada. Busque acima para adicionar.",
+      "Remove": "Remover da cena",
+      "Save": "Salvar vínculos da cena",
+      "SaveFailed": "Não foi possível salvar os vínculos da cena.",
+      "Saved": "Quests da cena salvas.",
+      "Search": "Buscar quest para adicionar…"
+    },
+    "Settings": {
+      "playSound": {
+        "Hint": "Reproduz o áudio configurado no achievement/modelo quando disparado.",
+        "Name": "Tocar som ao desbloquear achievement"
+      },
+      "showTracker": {
+        "Hint": "Exibe o painel compacto de quests ativas no canto superior direito.",
+        "Name": "Mostrar Quest Tracker no HUD"
+      },
+      "theaterBehavior": {
+        "Choices": {
+          "compact": "Recolher automaticamente (pílula discreta)",
+          "hide": "Ocultar tracker (manter apenas banners)",
+          "keep": "Manter visível normalmente"
+        },
+        "Hint": "Define como o Quest Tracker se comporta quando o Modo Teatro está ativo.",
+        "Name": "Comportamento no Modo Teatro"
+      }
+    },
+    "Status": {
+      "active": "Em andamento",
+      "available": "Disponível",
+      "completed": "Concluída",
+      "failed": "Falhou",
+      "hidden": "Oculta"
+    },
+    "System": {
+      "srd5e": "D&D / SRD 5e",
+      "wod5e": "Vampiro: A Máscara V5"
+    },
+    "Theme": {
+      "Audio": "Áudio padrão (opcional)",
+      "Color": {
+        "accent": "Brilho / Destaque",
+        "bg": "Fundo 1",
+        "bgSecondary": "Fundo 2",
+        "border": "Borda",
+        "subtext": "Descrição",
+        "text": "Título"
+      },
+      "Copied": "JSON do modelo copiado para a área de transferência!",
+      "CustomCss": "CSS extra opcional (aplicado no banner)",
+      "CustomCssPlaceholder": "Ex: letter-spacing: 0.03em;",
+      "Default": {
+        "Badge": "Padrão",
+        "fantasyClassic": "Épico Dourado",
+        "gothicCrimson": "Gótico Carmesim",
+        "gothicCrimsonKicker": "Crônica & Sangue",
+        "minimalDark": "Minimalista Escuro",
+        "minimalDarkKicker": "Marco Alcançado"
+      },
+      "DefaultSet": "Modelo \"{name}\" definido como padrão da mesa.",
+      "Duration": "Duração (ms)",
+      "Export": "Exportar JSON",
+      "Font": {
+        "cinzel": "Épica / Display (Cinzel)",
+        "cormorant": "Gótica / Editorial (Cormorant)",
+        "inherit": "Padrão da Interface (Loom)",
+        "mono": "Terminal / Sci-Fi (Mono)"
+      },
+      "FontLabel": "Tipografia",
+      "KeepOne": "Mantenha pelo menos 1 modelo cadastrado.",
+      "Kicker": "Subtítulo / Kicker",
+      "Name": "Nome do modelo",
+      "New": "Novo modelo",
+      "Palette": "Paleta de cores (Fundo 1 / Fundo 2 / Borda / Brilho / Título / Descrição)",
+      "Position": {
+        "bottomCenter": "Baixo Centro",
+        "topCenter": "Topo Centro",
+        "topRight": "Topo Direita"
+      },
+      "PositionLabel": "Posição na tela",
+      "Sample": {
+        "Description": "Completou um feito memorável durante a sessão.",
+        "TestDescription": "Preview do modelo de banner selecionado.",
+        "Title": "Marco Lendário"
+      },
+      "Save": "Salvar modelo",
+      "Saved": "Modelo salvo!",
+      "SetDefault": "Definir padrão",
+      "Shape": {
+        "circle": "Círculo",
+        "diamond": "Losango",
+        "shield": "Escudo",
+        "square": "Quadrado"
+      },
+      "ShapeLabel": "Moldura do ícone",
+      "Template": {
+        "cyberNeon": "Cyber / Sci-Fi (Neon)",
+        "fantasyEpic": "Épico / Fantasia",
+        "gothicHorror": "Gótico / Horror",
+        "minimalParchment": "Minimalista / Pergaminho"
+      },
+      "TemplateLabel": "Template estrutural",
+      "Test": "Testar na tela"
+    },
+    "Tracker": {
+      "Collapse": "Recolher / Expandir",
+      "Empty": "Nenhuma missão sendo rastreada.",
+      "FromScene": "Da cena",
+      "Manage": "Gerenciar Quests & Achievements",
+      "OpenQuestLog": "Abrir Quest Log",
+      "Title": "Tracker"
+    },
+    "Traits": {
+      "d20Abilities": {
+        "cha": "Carisma",
+        "con": "Constituição",
+        "dex": "Destreza",
+        "int": "Inteligência",
+        "str": "Força",
+        "wis": "Sabedoria"
+      },
+      "d20Skills": {
+        "acrobatics": "Acrobacia",
+        "animalHandling": "Adestrar Animais",
+        "arcana": "Arcanismo",
+        "athletics": "Atletismo",
+        "deception": "Enganação",
+        "history": "História",
+        "insight": "Intuição",
+        "intimidation": "Intimidação",
+        "investigation": "Investigação",
+        "medicine": "Medicina",
+        "nature": "Natureza",
+        "perception": "Percepção",
+        "performance": "Atuação",
+        "persuasion": "Persuasão",
+        "religion": "Religião",
+        "sleightOfHand": "Prestidigitação",
+        "stealth": "Furtividade",
+        "survival": "Sobrevivência"
+      },
+      "vtmAttributes": {
+        "charisma": "Carisma",
+        "composure": "Autocontrole",
+        "dexterity": "Destreza",
+        "intelligence": "Inteligência",
+        "manipulation": "Manipulação",
+        "resolve": "Determinação",
+        "stamina": "Vigor",
+        "strength": "Força",
+        "wits": "Sagacidade"
+      },
+      "vtmSkills": {
+        "academics": "Erudição",
+        "animalken": "Empatia com Animais",
+        "athletics": "Atletismo",
+        "awareness": "Prontidão",
+        "brawl": "Briga",
+        "craft": "Ofícios",
+        "drive": "Condução",
+        "etiquette": "Etiqueta",
+        "finance": "Finanças",
+        "firearms": "Armas de Fogo",
+        "insight": "Intuição",
+        "intimidation": "Intimidação",
+        "investigation": "Investigação",
+        "larceny": "Ladroagem",
+        "leadership": "Liderança",
+        "medicine": "Medicina",
+        "melee": "Armas Brancas",
+        "occult": "Ocultismo",
+        "performance": "Performance",
+        "persuasion": "Persuasão",
+        "politics": "Política",
+        "science": "Ciência",
+        "stealth": "Furtividade",
+        "streetwise": "Manha",
+        "subterfuge": "Subterfúgio",
+        "survival": "Sobrevivência",
+        "technology": "Tecnologia"
+      }
+    }
+  },
+  "loom-achievement": {
+    "ItemTypes": {
+      "questItem": "Quest Item"
+    }
+  }
+}

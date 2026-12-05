@@ -1,0 +1,68 @@
+{
+  "name": "loom-achievement",
+  "title": "Loom Achievements & Quests",
+  "version": "0.2.0",
+  "engine": "loom",
+  "type": "addon",
+  "engineVersion": ">=3.2.5",
+  "author": "sammore2",
+  "license": "MIT",
+  "repository": "https://github.com/sammore2/loom-achievement",
+  "url": "https://github.com/sammore2/loom-achievement",
+  "bugs": "https://github.com/sammore2/loom-achievement/issues",
+  "description": "Quest log, live objectives, quest items and fully editable achievement banners (Epic Fantasy, Gothic, Sci-Fi and more) on the GameHUD and in Theater Mode. Works with any game system.",
+  "coverUrl": "/marketplace/addons/loom-achievement/assets/cover.webp",
+  "backgroundUrl": "/marketplace/addons/loom-achievement/assets/cover.webp",
+  "active": true,
+  "core": "core.js",
+  "client": "client.js",
+  "itemTypes": [
+    "questItem"
+  ],
+  "styles": [
+    "styles/loom-achievement.css"
+  ],
+  "languages": [
+    {
+      "lang": "en",
+      "name": "English",
+      "path": "lang/en.json"
+    },
+    {
+      "lang": "pt-BR",
+      "name": "Português (Brasil)",
+      "path": "lang/pt-BR.json"
+    }
+  ],
+  "settings": [
+    {
+      "key": "showTracker",
+      "type": "boolean",
+      "default": true,
+      "label": "Show the Quest Tracker on the HUD",
+      "hint": "Shows the compact panel of active quests in the top-right corner.",
+      "scope": "client"
+    },
+    {
+      "key": "playSound",
+      "type": "boolean",
+      "default": true,
+      "label": "Play a sound when an achievement unlocks",
+      "hint": "Plays the audio set on the achievement or its template when it fires.",
+      "scope": "client"
+    },
+    {
+      "key": "theaterBehavior",
+      "type": "string",
+      "default": "compact",
+      "label": "Theater Mode behavior",
+      "hint": "How the Quest Tracker behaves while Theater Mode is on.",
+      "choices": {
+        "compact": "Fold automatically (small pill)",
+        "hide": "Hide the tracker (banners only)",
+        "keep": "Keep it visible"
+      },
+      "scope": "world"
+    }
+  ]
+}
