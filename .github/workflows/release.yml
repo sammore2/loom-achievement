@@ -18,10 +18,13 @@ jobs:
       contents: write
       id-token: write
     steps:
+      # actions/checkout ainda não suporta repositórios SHA-256; o git clone detecta o formato sozinho.
       - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git clone "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" .
+          git checkout --detach "$GITHUB_SHA"
 
       - name: Resolve version
         id: v
