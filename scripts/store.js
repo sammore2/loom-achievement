@@ -2,9 +2,12 @@ import { DEFAULT_THEMES, resolveQuestAppearance } from './themes.js';
 import { deliverQuestItems } from './quest-rewards.js';
 import { questOfferId } from './quest-acceptance.js';
 import {
-  actorCanContribute, groupModes, matchesQuestRoll, objectiveAvailableInScene,
+  actorCanContribute, groupModes, itemModes, matchesQuestRoll, objectiveAvailableInScene,
   objectiveProgress, participantIds
 } from './quest-rules.js';
+import {
+  achievementQuestIds, achievementRecipients, achievementScope, unlockEntry
+} from './recipients.js';
 
 export const MODULE_ID = 'loom-achievement';
 const KEY_STATE = 'state';
@@ -35,6 +38,14 @@ export function isRequirementDone(req) {
   return Number(req.current || 0) >= Number(req.target || 1);
 }
 
+/** Conquista salva antes da 0.3.0: `link.questId` vira `link.questIds`; sem `scope`, vale para o jogador. */
+function normalizeAchievement(ach) {
+  if (!ach || typeof ach !== 'object') return ach;
+  const { questId, ...link } = ach.link ?? { type: 'manual' };
+  return { ...ach, scope: achievementScope(ach), link: { ...link, questIds: achievementQuestIds(ach.link) } };
+}
+
+/** Entradas de `unlocked` sem `userIds`/`actorIds` continuam valendo para o mundo todo (ver isUnlockedFor). */
 export function normalizeState(raw) {
   const base = createDefaultState();
   if (!raw || typeof raw !== 'object') return base;
@@ -51,7 +62,7 @@ export function normalizeState(raw) {
     itemGrants: Array.isArray(raw.itemGrants) ? raw.itemGrants.filter((entry) => typeof entry === 'string') : [],
     themes: Array.isArray(raw.themes) && raw.themes.length ? raw.themes : base.themes,
     quests: Array.isArray(raw.quests) ? raw.quests : [],
-    achievements: Array.isArray(raw.achievements) ? raw.achievements : [],
+    achievements: Array.isArray(raw.achievements) ? raw.achievements.map(normalizeAchievement) : [],
     bannerEvents: Array.isArray(raw.bannerEvents)
       ? raw.bannerEvents.filter((event) => event?.id && event.achievementId).slice(-BANNER_EVENT_LIMIT)
       : [],
@@ -59,9 +70,23 @@ export function normalizeState(raw) {
   };
 }
 
+/** A conquista ligada (missão ou objetivo) está cumprida? Missão: todas as missões concluídas. */
+function linkMet(lookup, link) {
+  const ids = achievementQuestIds(link);
+  if (link.type === 'quest') {
+    const linked = ids.map(lookup);
+    return linked.length > 0 && linked.every((quest) => quest?.status === 'completed');
+  }
+  const quest = lookup(ids[0]);
+  return link.type === 'requirement'
+    && Boolean(quest?.requirements?.some((r) => r.id === link.reqId && objectiveProgress(quest, r).done));
+}
+
 export class AchievementStore {
-  constructor({ api, getWorldId, isGM, onStateChange, onTrigger, onQuestCompleted }) {
+  constructor({ api, getWorldId, isGM, onStateChange, onTrigger, onQuestCompleted, getActors, isPlayerId }) {
     this.api = api;
+    this.getActors = getActors;
+    this.isPlayerId = isPlayerId;
     this.getWorldId = getWorldId;
     this.isGM = isGM;
     this.onStateChange = onStateChange;
@@ -117,7 +142,7 @@ export class AchievementStore {
     this.onStateChange?.(this.state);
   }
 
-  async triggerAchievement(achievementId, { targetLabel = '', previewOnly = false, source = 'manual' } = {}) {
+  async triggerAchievement(achievementId, { targetLabel = '', previewOnly = false, source = 'manual', recipients = null } = {}) {
     const ach = this.state.achievements.find((a) => a.id === achievementId);
     if (!ach) return null;
 
@@ -137,11 +162,9 @@ export class AchievementStore {
 
     const previousUnlock = this.state.unlocked[ach.id];
     const previousEvents = this.state.bannerEvents;
-    this.state.unlocked[ach.id] = {
-      unlockedAt: payload.triggeredAt,
-      targetLabel,
-      source: previousUnlock?.source === 'auto' ? 'auto' : source
-    };
+    this.state.unlocked[ach.id] = unlockEntry(previousUnlock, {
+      at: payload.triggeredAt, targetLabel, source, scope: achievementScope(ach), people: recipients
+    });
     this.state.bannerEvents = [...previousEvents, payload].slice(-BANNER_EVENT_LIMIT);
     this._rememberBanner(payload.id);
     try {
@@ -224,18 +247,25 @@ export class AchievementStore {
     });
   }
 
-  /** Progresso de um objetivo "Possuir item", recontado a partir dos inventários. */
-  setItemObjectiveProgress(questId, objectiveId, current) {
+  /**
+   * Recontagem dos objetivos de item: `current` só vale para "item" (o "use-item" conta cliques);
+   * `holders` = quem do grupo tem o item, para o tracker e o tooltip.
+   */
+  setItemObjectiveProgress(questId, objectiveId, { current, holders } = {}) {
     return this.runQuestAction(async () => {
       if (!this.isGM()) return;
       const quest = this.state.quests.find((entry) => entry.id === questId);
       const objective = quest?.requirements?.find((entry) => entry.id === objectiveId);
-      if (quest?.status !== 'active' || objective?.mode !== 'item') return;
-      const value = Math.max(0, Math.trunc(Number(current) || 0));
-      if (value === (Number(objective.current) || 0)) return;
+      if (quest?.status !== 'active' || !itemModes.has(objective?.mode)) return;
+      const value = objective.mode === 'item'
+        ? Math.max(0, Math.trunc(Number(current) || 0))
+        : Number(objective.current) || 0;
+      const holderList = Array.isArray(holders) ? holders : [];
+      if (value === (Number(objective.current) || 0) && JSON.stringify(holderList) === JSON.stringify(objective.holders ?? [])) return;
       const previous = structuredClone(objective);
       const previousUnlocked = { ...this.state.unlocked };
       objective.current = value;
+      objective.holders = holderList;
       this.relockAutoAchievements(quest);
       try {
         await this.saveState();
@@ -245,6 +275,35 @@ export class AchievementStore {
         throw error;
       }
       await this._afterObjectiveChange(quest, objectiveId);
+    });
+  }
+
+  /** Uso de item (objetivo "use-item"): +1 se o personagem é do dono do pedido e a cena confere. */
+  useQuestItem(request, { actor, userId } = {}) {
+    return this.runQuestAction(async () => {
+      if (!this.isGM() || !actor) return false;
+      const quest = this.state.quests.find((entry) => entry.id === request.questId);
+      const objective = quest?.requirements?.find((entry) => entry.id === request.objectiveId);
+      if (quest?.status !== 'active' || objective?.mode !== 'use-item') return false;
+      const members = participantIds(quest);
+      if (members.length && !members.includes(actor.id)) return false;
+      if (!actorCanContribute(actor, userId)) return false;
+      if (!objectiveAvailableInScene(this.state.sceneQuests, request.stageId, quest.id, objective.id)) return false;
+      const { current, target, done } = objectiveProgress(quest, objective);
+      if (done) return false;
+      const previous = structuredClone(objective);
+      const previousUnlocked = { ...this.state.unlocked };
+      objective.current = Math.min(target, current + 1);
+      this.relockAutoAchievements(quest);
+      try {
+        await this.saveState();
+      } catch (error) {
+        quest.requirements[quest.requirements.indexOf(objective)] = previous;
+        this.state.unlocked = previousUnlocked;
+        throw error;
+      }
+      await this._afterObjectiveChange(quest, objective.id);
+      return true;
     });
   }
 
@@ -367,18 +426,17 @@ export class AchievementStore {
     if (!quest) return false;
     let changed = false;
     for (const ach of this.state.achievements) {
-      const link = ach.link;
-      if (this.state.unlocked[ach.id]?.source !== 'auto' || link?.questId !== quest.id) continue;
-      const stillMet = link.type === 'quest'
-        ? quest.status === 'completed'
-        : link.type === 'requirement'
-          && (quest.requirements ?? []).some((r) => r.id === link.reqId && objectiveProgress(quest, r).done);
-      if (!stillMet) {
+      if (this.state.unlocked[ach.id]?.source !== 'auto' || !achievementQuestIds(ach.link).includes(quest.id)) continue;
+      if (!linkMet(this._questLookup(quest), ach.link)) {
         delete this.state.unlocked[ach.id];
         changed = true;
       }
     }
     return changed;
+  }
+
+  _questLookup(quest) {
+    return (id) => (id === quest.id ? quest : this.state.quests.find((entry) => entry.id === id));
   }
 
   /**
@@ -391,21 +449,20 @@ export class AchievementStore {
     for (const ach of this.state.achievements) {
       if (this.state.unlocked[ach.id]?.source === 'auto') continue;
       const link = ach.link;
-      if (!link || link.type === 'manual') continue;
+      if (!link || link.type === 'manual' || !achievementQuestIds(link).includes(quest.id)) continue;
 
       const matchReq =
         link.type === 'requirement' &&
-        link.questId === quest.id &&
         (!changedReqId || link.reqId === changedReqId) &&
         quest.requirements.some((r) => r.id === link.reqId && objectiveProgress(quest, r).done);
 
-      const matchQuest =
-        link.type === 'quest' &&
-        link.questId === quest.id &&
-        quest.status === 'completed';
+      const matchQuest = link.type === 'quest' && linkMet(this._questLookup(quest), link);
 
       if (matchReq || matchQuest) {
-        const res = await this.triggerAchievement(ach.id, { source: 'auto' });
+        const quests = achievementQuestIds(link).map(this._questLookup(quest)).filter(Boolean);
+        const recipients = achievementRecipients(achievementScope(ach), quests, { getActors: this.getActors, isPlayerId: this.isPlayerId });
+        if (Array.isArray(recipients) && !recipients.length) continue;
+        const res = await this.triggerAchievement(ach.id, { source: 'auto', recipients });
         if (res) triggered.push(ach);
       }
     }

@@ -22,7 +22,7 @@ store.state.quests.push({
   id: 'q', title: 'Relíquia', status: 'active', actorIds: ['pc1', 'pc2'], autoComplete: false,
   requirements: [{ id: 'o', label: 'Trazer 3 relíquias', mode: 'item', itemKey: key, target: 3, current: 0 }]
 });
-store.state.achievements.push({ id: 'ach', link: { type: 'requirement', questId: 'q', reqId: 'o' } });
+store.state.achievements.push({ id: 'ach', scope: 'character', link: { type: 'requirement', questIds: ['q'], reqId: 'o' } });
 
 const inventories = { pc1: [item('i1', 1)], pc2: [item('i2', 1)], npc: [item('i3', 9)] };
 const tracker = createQuestItemTracker({

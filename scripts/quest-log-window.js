@@ -2,6 +2,7 @@ import { options, t } from './i18n.js';
 import { BaseWindow, showToast } from '/_loom/sdk/index.js';
 import { escapeHtml } from './banner.js';
 import { uid } from './store.js';
+import { achievementQuestIds } from './recipients.js';
 import { actorCanContribute, groupModes, objectiveAvailableInScene, objectiveProgress, participantIds } from './quest-rules.js';
 import { checkLabel, questSystemId, rollQuestCheck } from './quest-system-rolls.js';
 import { applyQuestAppearance } from './themes.js';
@@ -277,7 +278,7 @@ export class QuestLogWindow extends BaseWindow {
           .join('')
       : `<li class="la-ql-empty">${t('QuestLog.NoObjectives')}</li>`;
 
-    const linkedAchs = (state.achievements || []).filter((a) => a.link?.questId === q.id);
+    const linkedAchs = (state.achievements || []).filter((a) => achievementQuestIds(a.link).includes(q.id));
     const rw = q.rewards || {};
     const rewardItems = Array.isArray(rw.items) ? rw.items : [];
     const hasRewards = linkedAchs.length || rewardItems.length || Number(rw.gold) > 0 || Number(rw.xp) > 0;

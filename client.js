@@ -18,7 +18,19 @@ import { mountQuestShortcut } from './scripts/quest-sidebar.js';
 import { makeQuestAcceptRequest, QUEST_ACCEPT_SCOPE, readQuestAcceptRequest } from './scripts/quest-acceptance.js';
 import { actorCanContribute, participantIds } from './scripts/quest-rules.js';
 import { loadStrings, t } from './scripts/i18n.js';
-import { consumeQuestItems, createQuestItemTracker, isQuestItem, itemData, questItemKey, registerQuestItemSheet } from './scripts/quest-items.js';
+import {
+  consumeQuestItems, createQuestItemTracker, holderFor, isQuestItem, itemData, planConsumeOne, QUEST_USE_SCOPE,
+  questItemKey, readQuestUseRequest, registerQuestItemSheet
+} from './scripts/quest-items.js';
+import { achievementSheetHtml } from './scripts/sheet-tab.js';
+
+// Jogador = quem não é GM (conquistas "do jogador" vão para ele, não para o GM).
+function isPlayerId(userId) {
+  const isGM = userId === globalThis.Loom?.user?.id
+    ? Boolean(globalThis.Loom?.user?.isGM)
+    : Number(globalThis.Loom?.users?.get?.(userId)?.role ?? 0) >= 4; // LiveUser has no isGM; role 4 = GM
+  return !isGM;
+}
 
 let initialized = false;
 
@@ -83,14 +95,21 @@ async function boot() {
     isGM,
     getSetting,
     getStageId,
+    getQuestItem: (key) => worldQuestItems().find((item) => questItemKey(item) === key),
+    getOwnedActorIds: () => (globalThis.Loom?.actors?.contents ?? [])
+      .filter((actor) => actorCanContribute(actor, globalThis.Loom?.user?.id)).map((actor) => actor.id),
     onOpenManager: () => openManager('live'),
-    onOpenQuestLog: (questId) => openQuestLog(questId)
+    onOpenQuestLog: (questId) => openQuestLog(questId),
+    onUseItem: (quest, objective) => requestQuestItemUse(quest, objective)
+      .catch((error) => showToast(error.message || t('Client.UseFailed'), 'error'))
   });
 
   const store = new AchievementStore({
     api,
     getWorldId: () => globalThis.Loom?.world?.id,
     isGM,
+    getActors: () => globalThis.Loom?.actors?.contents ?? [],
+    isPlayerId,
     onStateChange: (state) => {
       hud.render(state);
       if (isGM()) questItems?.schedule();
@@ -106,14 +125,8 @@ async function boot() {
       quest,
       getActors: () => globalThis.Loom?.actors?.contents ?? [],
       readInventory,
-      isConsumable: (key) => worldQuestItems().some((item) => questItemKey(item) === key && itemData(item).consumeOnComplete),
-      deleteItem: (actorId, item, quantity) => {
-        const route = `/actors/${encodeURIComponent(actorId)}/items/${encodeURIComponent(item.id)}`;
-        if (quantity === null) return api.delete(route);
-        const data = itemData(item);
-        const next = typeof data.quantity === 'object' && data.quantity ? { ...data.quantity, value: quantity } : quantity;
-        return api.put(route, { data: { ...data, quantity: next } });
-      }
+      isConsumable,
+      deleteItem: deleteQuestItem
     })
   });
 
@@ -123,7 +136,27 @@ async function boot() {
     return Array.isArray(items) ? items : [];
   }
   const worldQuestItems = () => (globalThis.Loom?.items?.contents ?? []).filter((item) => isQuestItem(item) && !item.actorId);
+  // "Consumível" = marcado para sair da ficha ao concluir a missão (mesma noção nos dois usos).
+  function isConsumable(key) {
+    return worldQuestItems().some((item) => questItemKey(item) === key && itemData(item).consumeOnComplete);
+  }
+  // Remove a ficha inteira (quantity null) ou ajusta a quantidade restante.
+  function deleteQuestItem(actorId, item, quantity) {
+    const route = `/actors/${encodeURIComponent(actorId)}/items/${encodeURIComponent(item.id)}`;
+    if (quantity === null) return api.delete(route);
+    const data = itemData(item);
+    const next = typeof data.quantity === 'object' && data.quantity ? { ...data.quantity, value: quantity } : quantity;
+    return api.put(route, { data: { ...data, quantity: next } });
+  }
   registerQuestItemSheet({ sheets, LoomItemSheet, api, isGM, getQuests: () => store.state.quests });
+  // Aba "Conquistas" nas fichas; só com o motor que tem Loom.sheets.addTab (ausente em versões antigas).
+  if (typeof sheets?.addTab === 'function') {
+    sheets.addTab('actor', {
+      id: 'loom-achievement.achievements',
+      label: t('Sheet.Tab'),
+      render: (container, sheet) => achievementSheetHtml(store.state, sheet?.document, isPlayerId)
+    });
+  }
   const questItems = createQuestItemTracker({
     store,
     isGM,
@@ -174,6 +207,8 @@ async function boot() {
     store,
     bannerQueue,
     getActors: () => globalThis.Loom?.actors?.contents ?? [],
+    getSceneActorIds: () => (globalThis.Loom?.scenes?.active?.tokens?.contents ?? []).map((token) => token.actorId).filter(Boolean),
+    isPlayerId,
     getItems: () => globalThis.Loom?.items?.contents ?? [],
     getSystemId: () => globalThis.Loom?.system?.id ?? globalThis.Loom?.world?.system ?? ''
   };
@@ -187,6 +222,56 @@ async function boot() {
     openManager,
     onTrackChange: () => hud.render(store.state)
   };
+
+  // Uso de item ("Usar item"): o mestre aplica, um de cada vez; o jogador manda o pedido pelo chat.
+  let questUseQueue = Promise.resolve();
+  function applyQuestItemUse(request) {
+    const run = questUseQueue.then(async () => {
+      const quest = store.state.quests.find((entry) => entry.id === request.questId);
+      const objective = quest?.requirements?.find((entry) => entry.id === request.objectiveId);
+      const actor = globalThis.Loom?.actors?.get?.(request.actorId);
+      if (!quest || objective?.mode !== 'use-item' || !actor) return false;
+      const planned = planConsumeOne(await readInventory(actor.id), objective.itemKey);
+      if (!planned) return false;
+      if (!await store.useQuestItem(request, { actor, userId: request.userId })) return false;
+      if (isConsumable(objective.itemKey)) await deleteQuestItem(actor.id, planned.item, planned.quantity);
+      return true;
+    });
+    questUseQueue = run.catch(() => {});
+    return run;
+  }
+
+  async function requestQuestItemUse(quest, objective) {
+    const engine = globalThis.Loom;
+    const userId = engine?.user?.id;
+    const holder = holderFor(objective.holders, (engine?.actors?.contents ?? [])
+      .filter((actor) => actorCanContribute(actor, userId)).map((actor) => actor.id));
+    if (!holder) throw new Error(t('Client.UseNoItem'));
+    const request = { questId: quest.id, objectiveId: objective.id, actorId: holder.id, stageId: getStageId() ?? '' };
+    if (isGM()) {
+      if (!await applyQuestItemUse({ ...request, userId })) throw new Error(t('Client.UseRejected'));
+      return;
+    }
+    if (!userId || !engine?.ChatMessage?.create) throw new Error(t('Client.NoSession'));
+    const item = worldQuestItems().find((entry) => questItemKey(entry) === objective.itemKey);
+    const message = await engine.ChatMessage.create({
+      content: t('Client.UseMessage', { item: escapeHtml(item?.name ?? objective.label), title: escapeHtml(quest.title) }),
+      flags: { [QUEST_USE_SCOPE]: { useItem: request } }
+    });
+    if (!message) throw new Error(t('Client.UseSendFailed'));
+  }
+
+  async function receiveQuestUse(message) {
+    if (!isGM()) return;
+    const request = readQuestUseRequest(message, worldId);
+    if (!request) return;
+    try {
+      if (!await applyQuestItemUse(request)) showToast(t('Client.UseRejected'), 'warning');
+    } catch (error) {
+      console.error('[loom-achievement] Falha ao usar item de missão:', error);
+      showToast(t('Client.UseFailed'), 'error');
+    }
+  }
 
   async function requestQuestAcceptance(quest) {
     const engine = globalThis.Loom;
@@ -271,7 +356,10 @@ async function boot() {
   });
 
   const socket = globalThis.Loom?.socket;
-  socket?.on?.('chat.message', receiveQuestAcceptance);
+  socket?.on?.('chat.message', (message) => {
+    receiveQuestAcceptance(message);
+    receiveQuestUse(message);
+  });
   for (const event of ['item.created', 'item.updated', 'item.deleted', 'actor.updated']) {
     socket?.on?.(event, (doc) => {
       if (!isGM()) return;

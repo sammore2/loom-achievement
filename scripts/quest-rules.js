@@ -13,10 +13,13 @@ export const OBJECTIVE_MODES = labels({
   groupRoll: 'ObjectiveMode.groupRoll',
   allActors: 'ObjectiveMode.allActors',
   allRoll: 'ObjectiveMode.allRoll',
-  item: 'ObjectiveMode.item'
+  item: 'ObjectiveMode.item',
+  'use-item': 'ObjectiveMode.useItem'
 });
 
 export const groupModes = new Set(['actors', 'groupRoll', 'allActors', 'allRoll']);
+/** "item" conta pelos inventários; "use-item" conta os cliques de uso. */
+export const itemModes = new Set(['item', 'use-item']);
 export const rollModes = new Set(['roll', 'groupRoll', 'allRoll']);
 export const wholeGroupModes = new Set(['allActors', 'allRoll']);
 

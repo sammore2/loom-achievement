@@ -2,10 +2,11 @@ import { t } from './i18n.js';
 import { BaseWindow, showConfirm, showToast } from '/_loom/sdk/index.js';
 import { buildBannerElement, escapeHtml } from './banner.js';
 import { uid } from './store.js';
+import { achievementQuestIds, achievementScope, sceneRecipientOptions } from './recipients.js';
 import { isQuestItem, questItemKey } from './quest-items.js';
 import { droppedRewardReference, hasPendingQuestItems, resolveRewardItem, rewardRecipients } from './quest-rewards.js';
 import {
-  groupModes, OBJECTIVE_MODES, objectiveProgress, participantIds, resetQuestProgress, rollModes, wholeGroupModes
+  groupModes, itemModes, OBJECTIVE_MODES, objectiveProgress, participantIds, resetQuestProgress, rollModes, wholeGroupModes
 } from './quest-rules.js';
 import { checkTraits, QUEST_SYSTEMS, questSystemId } from './quest-system-rolls.js';
 import {
@@ -427,7 +428,7 @@ export class AchievementManagerWindow extends BaseWindow {
                         : `<p class="la-check-note">${t('QuestEditor.NeedCheck')}</p>`}
                     <button type="button" class="la-btn is-sm" data-q-action="add-check" data-req-idx="${idx}">+ ${t('QuestEditor.AddCheck')}</button>
                   </div>
-                  <div class="la-quest-item-fields" ${r.mode === 'item' ? '' : 'hidden'}>
+                  <div class="la-quest-item-fields" ${itemModes.has(r.mode) ? '' : 'hidden'}>
                     ${this._renderQuestItemPicker(r)}
                   </div>
                 </div>
@@ -528,7 +529,7 @@ export class AchievementManagerWindow extends BaseWindow {
           ${items.map(([key, name]) => `<option value="${escapeHtml(key)}" ${key === objective.itemKey ? 'selected' : ''}>${escapeHtml(name)}</option>`).join('')}
         </select>
       </label>
-      <p class="la-check-note">${t('QuestEditor.QuestItemHint')}</p>`;
+      <p class="la-check-note">${t(objective.mode === 'use-item' ? 'QuestEditor.UseItemHint' : 'QuestEditor.QuestItemHint')}</p>`;
   }
 
   _renderRollCheck(check) {
@@ -588,8 +589,9 @@ export class AchievementManagerWindow extends BaseWindow {
       )
       .join('');
 
-    const link = ach?.link || { type: 'manual', questId: '', reqId: '' };
-    const linkedQuest = state.quests.find((q) => q.id === link.questId);
+    const link = ach?.link || { type: 'manual', questIds: [], reqId: '' };
+    const linkQuestIds = achievementQuestIds(link);
+    const linkedQuest = state.quests.find((q) => q.id === linkQuestIds[0]);
 
     const editorHtml = ach
       ? `
@@ -632,6 +634,13 @@ export class AchievementManagerWindow extends BaseWindow {
             <textarea class="la-textarea" rows="2" data-a-field="description">${escapeHtml(ach.description || '')}</textarea>
           </div>
           <div class="la-field">
+            <label>${t('Achievement.Scope')}</label>
+            <select class="la-select" data-a-field="scope">
+              <option value="player" ${achievementScope(ach) === 'player' ? 'selected' : ''}>${t('Achievement.ScopePlayer')}</option>
+              <option value="character" ${achievementScope(ach) === 'character' ? 'selected' : ''}>${t('Achievement.ScopeCharacter')}</option>
+            </select>
+          </div>
+          <div class="la-field">
             <label>${t('Achievement.Trigger')}</label>
             <select class="la-select" data-a-field="linkType">
               <option value="manual" ${link.type === 'manual' ? 'selected' : ''}>${t('Achievement.TriggerManual')}</option>
@@ -644,10 +653,11 @@ export class AchievementManagerWindow extends BaseWindow {
               ? `
             <div class="la-field">
               <label>${t('Achievement.LinkedQuest')}</label>
-              <select class="la-select" data-a-field="linkQuestId">
-                <option value="">-- ${t('Check.Select')} --</option>
-                ${state.quests.map((q) => `<option value="${q.id}" ${link.questId === q.id ? 'selected' : ''}>${escapeHtml(q.title)}</option>`).join('')}
+              <select class="la-select" data-a-field="linkQuestIds" ${link.type === 'quest' ? 'multiple size="5"' : ''}>
+                ${link.type === 'quest' ? '' : `<option value="">-- ${t('Check.Select')} --</option>`}
+                ${state.quests.map((q) => `<option value="${q.id}" ${linkQuestIds.includes(q.id) ? 'selected' : ''}>${escapeHtml(q.title)}</option>`).join('')}
               </select>
+              ${link.type === 'quest' ? `<small style="opacity:.7;">${t('Achievement.LinkedQuestsHint')}</small>` : ''}
             </div>
           `
               : ''
@@ -961,7 +971,7 @@ export class AchievementManagerWindow extends BaseWindow {
       if (ev.target.matches('[data-req-field="mode"]')) {
         const row = ev.target.closest('.la-req-editor-row');
         row.querySelector('.la-quest-roll-fields').hidden = !rollModes.has(ev.target.value);
-        row.querySelector('.la-quest-item-fields').hidden = ev.target.value !== 'item';
+        row.querySelector('.la-quest-item-fields').hidden = !itemModes.has(ev.target.value);
       }
       if (this.activeTab === 'achievements') {
         const field = ev.target.closest('[data-a-field]');
@@ -1027,7 +1037,10 @@ export class AchievementManagerWindow extends BaseWindow {
     if (action === 'ach-preview') {
       await store.triggerAchievement(btn.dataset.aid, { targetLabel, previewOnly: true });
     } else if (action === 'ach-fire') {
-      await store.triggerAchievement(btn.dataset.aid, { targetLabel, previewOnly: false });
+      const ach = store.state.achievements.find((x) => x.id === btn.dataset.aid);
+      const recipients = ach ? await this._pickRecipients(ach) : null;
+      if (recipients == null) return;
+      await store.triggerAchievement(btn.dataset.aid, { targetLabel, previewOnly: false, recipients });
       showToast(t('Live.Msg.Fired'), 'success');
       this._renderContent();
     }
@@ -1193,7 +1206,7 @@ export class AchievementManagerWindow extends BaseWindow {
             && members.length && objectiveProgress(q, objective).target > members.length)) {
           throw new Error(t('QuestEditor.Error.NotEnoughParticipants'));
         }
-        if (objective.mode === 'item' && !objective.itemKey) throw new Error(t('QuestEditor.Error.NeedQuestItem'));
+        if (itemModes.has(objective.mode) && !objective.itemKey) throw new Error(t('QuestEditor.Error.NeedQuestItem'));
         if (rollModes.has(objective.mode)) {
           const checks = objective.checks ?? [];
           if (!checks.length && !objective.roll?.label) throw new Error(t('QuestEditor.Error.NeedCheck'));
@@ -1236,6 +1249,39 @@ export class AchievementManagerWindow extends BaseWindow {
     }
   }
 
+  /**
+   * Lista de quem recebe ao liberar (personagens ou jogadores da cena), já marcada.
+   * Devolve null se o mestre cancelar; lista vazia = mundo todo.
+   */
+  async _pickRecipients(ach) {
+    const ctx = this.ctx;
+    const options = sceneRecipientOptions(achievementScope(ach), {
+      actors: ctx.getActors?.() ?? [],
+      sceneActorIds: ctx.getSceneActorIds?.() ?? [],
+      isPlayerId: ctx.isPlayerId
+    });
+    const Dialog = globalThis.Loom?.LoomDialog;
+    if (!options.length || !Dialog?.wait) return [];
+    const list = document.createElement('div');
+    list.innerHTML = options.map((option) => `
+      <label class="la-input-row"><input type="checkbox" value="${escapeHtml(option.id)}" checked> <span>${escapeHtml(option.label)}</span></label>
+    `).join('');
+    const result = await Dialog.wait({
+      window: { title: t('Recipients.Title') },
+      content: list,
+      buttons: [
+        { action: 'cancel', label: t('Recipients.Cancel'), callback: () => null },
+        {
+          action: 'fire',
+          label: t('Recipients.Fire'),
+          default: true,
+          callback: () => [...list.querySelectorAll('input:checked')].map((input) => input.value)
+        }
+      ]
+    });
+    return Array.isArray(result) ? result : null;
+  }
+
   _syncAchFromDom(body) {
     const ach = this.ctx.store.state.achievements.find((x) => x.id === this.selectedAchId);
     if (!ach) return null;
@@ -1243,7 +1289,7 @@ export class AchievementManagerWindow extends BaseWindow {
     body.querySelectorAll('[data-a-field]').forEach((el) => {
       const k = el.dataset.aField;
       if (k === 'linkType') ach.link.type = el.value;
-      else if (k === 'linkQuestId') ach.link.questId = el.value;
+      else if (k === 'linkQuestIds') ach.link.questIds = [...el.selectedOptions].map((option) => option.value).filter(Boolean);
       else if (k === 'linkReqId') ach.link.reqId = el.value;
       else ach[k] = el.type === 'number' ? Number(el.value) : el.value;
     });
@@ -1265,7 +1311,8 @@ export class AchievementManagerWindow extends BaseWindow {
         points: 10,
         themeId: '',
         soundUrl: '',
-        link: { type: 'manual', questId: '', reqId: '' }
+        scope: 'player',
+        link: { type: 'manual', questIds: [], reqId: '' }
       };
       store.state.achievements.push(na);
       this.selectedAchId = na.id;
@@ -1292,20 +1339,24 @@ export class AchievementManagerWindow extends BaseWindow {
       }
     } else if (action === 'save') {
       const link = ach.link;
-      const linkedQuest = link.type !== 'manual' ? store.state.quests.find((quest) => quest.id === link.questId) : null;
-      if (link.type !== 'manual' && !linkedQuest) throw new Error(t('Achievement.Error.NeedQuest'));
-      if (link.type === 'requirement' && !linkedQuest?.requirements?.some((objective) => objective.id === link.reqId)) {
+      const linkedQuests = link.type !== 'manual'
+        ? achievementQuestIds(link).map((id) => store.state.quests.find((quest) => quest.id === id)).filter(Boolean)
+        : [];
+      if (link.type !== 'manual' && !linkedQuests.length) throw new Error(t('Achievement.Error.NeedQuest'));
+      if (link.type === 'requirement' && !linkedQuests[0]?.requirements?.some((objective) => objective.id === link.reqId)) {
         throw new Error(t('Achievement.Error.NeedObjective'));
       }
       await store.saveState();
-      if (linkedQuest) await store.checkAutoTriggersForQuest(linkedQuest);
+      for (const quest of linkedQuests) await store.checkAutoTriggersForQuest(quest);
       showToast(t('Achievement.Saved'), 'success');
       this._renderContent();
     } else if (action === 'preview') {
       await store.triggerAchievement(ach.id, { previewOnly: true });
     } else if (action === 'fire') {
+      const recipients = await this._pickRecipients(ach);
+      if (recipients == null) return;
       await store.saveState();
-      await store.triggerAchievement(ach.id, { previewOnly: false });
+      await store.triggerAchievement(ach.id, { previewOnly: false, recipients });
       showToast(t('Live.Msg.Fired'), 'success');
     } else if (action === 'delete') {
       const ok = await showConfirm(t('Achievement.Delete'), t('Achievement.DeleteConfirm', { title: ach.title }));

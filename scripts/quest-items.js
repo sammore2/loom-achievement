@@ -1,5 +1,6 @@
 import { escapeHtml } from './banner.js';
 import { t } from './i18n.js';
+import { itemModes } from './quest-rules.js';
 
 /** Tipo declarado em addon.json ("itemTypes": ["questItem"]); o Loom grava com o prefixo do addon. */
 export const QUEST_ITEM_TYPE = 'loom-achievement.questItem';
@@ -42,6 +43,44 @@ export function countQuestItems(inventories, key) {
   return total;
 }
 
+/** Quem da lista tem o item `key`, com a quantidade: [{ id, name, quantity }]. Só entra quem tem. */
+export function questItemHolders(actors, inventories, key) {
+  return actors
+    .map((actor, index) => ({ id: actor.id, name: actor.name || '', quantity: countQuestItems([inventories[index] ?? []], key) }))
+    .filter((holder) => holder.quantity > 0);
+}
+
+/** Primeiro dono (ids em `ownedActorIds`) que tem o item, ou null. */
+export function holderFor(holders, ownedActorIds) {
+  return (holders ?? []).find((holder) => ownedActorIds.includes(holder.id)) ?? null;
+}
+
+/**
+ * Operação para gastar 1 unidade do item `key` de um inventário: { item, quantity } onde
+ * quantity null remove a ficha inteira; null se não há o item.
+ */
+export function planConsumeOne(items, key) {
+  const item = (items ?? []).find((entry) => isQuestItem(entry) && questItemKey(entry) === key);
+  if (!item) return null;
+  const quantity = itemQuantity(item);
+  return { item, quantity: quantity <= 1 ? null : quantity - 1 };
+}
+
+export const QUEST_USE_SCOPE = 'loom-achievement.use';
+
+/** Pedido de uso de um jogador ao mestre: vai pelo chat, como o aceite de missão. */
+export function readQuestUseRequest(message, worldId) {
+  if (!message?.userId || message.worldId !== worldId) return null;
+  let flags = message.flags;
+  if (typeof flags === 'string') {
+    try { flags = JSON.parse(flags); } catch { return null; }
+  }
+  const request = flags?.[QUEST_USE_SCOPE]?.useItem;
+  if (typeof request?.questId !== 'string' || typeof request.objectiveId !== 'string' || typeof request.actorId !== 'string') return null;
+  return { questId: request.questId, objectiveId: request.objectiveId, actorId: request.actorId,
+    stageId: typeof request.stageId === 'string' ? request.stageId : '', userId: message.userId };
+}
+
 /** Ficha do item de missão. Criada sob demanda porque a classe base só existe dentro do Loom. */
 export function registerQuestItemSheet({ sheets, LoomItemSheet, api, getQuests, isGM }) {
   if (!sheets?.catalog || typeof LoomItemSheet !== 'function') return;
@@ -53,7 +92,7 @@ export function registerQuestItemSheet({ sheets, LoomItemSheet, api, getQuests, 
       const data = itemData(item);
       const editable = this.isEditable;
       const quests = getQuests().filter((quest) => quest.requirements?.some((objective) =>
-        objective.mode === 'item' && objective.itemKey === questItemKey(item)));
+        itemModes.has(objective.mode) && objective.itemKey === questItemKey(item)));
       const disabled = editable ? '' : 'disabled';
       return `
         <div class="la-qi-sheet">
@@ -140,7 +179,7 @@ export function createQuestItemTracker({ store, getActors, readInventory, isGM, 
   async function sync() {
     if (!isGM()) return;
     const quests = store.state.quests.filter((quest) => quest.status === 'active'
-      && quest.requirements?.some((objective) => objective.mode === 'item' && objective.itemKey));
+      && quest.requirements?.some((objective) => itemModes.has(objective.mode) && objective.itemKey));
     if (!quests.length) return;
     const cache = new Map();
     const inventoryOf = async (actorId) => {
@@ -149,16 +188,19 @@ export function createQuestItemTracker({ store, getActors, readInventory, isGM, 
     };
     const updates = [];
     for (const quest of quests) {
-      const inventories = await Promise.all(actorsFor(quest).map((actor) => inventoryOf(actor.id)));
+      const actors = actorsFor(quest);
+      const inventories = await Promise.all(actors.map((actor) => inventoryOf(actor.id)));
       for (const objective of quest.requirements) {
-        if (objective.mode !== 'item' || !objective.itemKey) continue;
+        if (!itemModes.has(objective.mode) || !objective.itemKey) continue;
         const target = Math.max(1, Math.trunc(Number(objective.target) || 1));
-        const current = Math.min(target, countQuestItems(inventories, objective.itemKey));
-        if (current !== (Number(objective.current) || 0)) updates.push([quest.id, objective.id, current]);
+        const holders = questItemHolders(actors, inventories, objective.itemKey);
+        // "use-item" não conta pelo inventário: o progresso vem dos cliques; só os donos são guardados.
+        const current = objective.mode === 'item' ? Math.min(target, countQuestItems(inventories, objective.itemKey)) : undefined;
+        updates.push([quest.id, objective.id, { current, holders }]);
       }
     }
-    for (const [questId, objectiveId, current] of updates) {
-      await store.setItemObjectiveProgress(questId, objectiveId, current);
+    for (const [questId, objectiveId, progress] of updates) {
+      await store.setItemObjectiveProgress(questId, objectiveId, progress);
     }
   }
 

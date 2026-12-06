@@ -7,8 +7,8 @@ const store = new AchievementStore({ api, getWorldId: () => 'w', isGM: () => tru
 store.state.quests.push({ id: 'q', status: 'active', autoComplete: true, requirements: [
   { id: 'r1', current: 0, target: 1 }, { id: 'r2', current: 0, target: 1 }] });
 store.state.achievements.push(
-  { id: 'onReq', link: { type: 'requirement', questId: 'q', reqId: 'r1' } },
-  { id: 'onQuest', link: { type: 'quest', questId: 'q' } });
+  { id: 'onReq', link: { type: 'requirement', questIds: ['q'], reqId: 'r1' } },
+  { id: 'onQuest', link: { type: 'quest', questIds: ['q'] } });
 
 // Mestre já tinha testado com "Exibir" (desbloqueio manual / legado sem source)
 await store.triggerAchievement('onReq');

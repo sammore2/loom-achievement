@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.3.0]
+
+- "Hold quest item" objectives show the item's icon in the Tracker, with the count in the corner.
+- Hover over the icon to see the item's picture, name and description, and who in the group has it.
+- New objective type "Use quest item": the player clicks the icon in the Tracker to use the item. Only whoever holds the item can click. Each use adds 1.
+- A consumable item loses 1 from the sheet on each use. Uses need the GM to be connected.
+- Achievements now have "Applies to": the player (default) or the character.
+- Automatic achievements can wait for several quests. They unlock when all of them are complete.
+- Automatic achievements go to who took part in every quest. A player who used different characters still counts.
+- Manual unlock asks who receives it. The scene's characters or players are checked; uncheck the ones who should not get it. Leave all unchecked for everyone.
+- Each unlock keeps who received it. Achievements saved before this version still show for everyone.
+- Character sheets get an "Achievements" tab, with the character's achievements and the player's. Needs LoomVTT with sheet tabs.
+
 ## [0.2.3]
 
 - The quest tracker only shows accepted quests. Available quests no longer appear there.

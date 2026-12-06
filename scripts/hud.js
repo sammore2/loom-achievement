@@ -1,19 +1,24 @@
 import { t } from './i18n.js';
 import { escapeHtml } from './banner.js';
 import { isQuestTracked } from './quest-log-window.js';
-import { groupModes, objectiveProgress } from './quest-rules.js';
+import { groupModes, itemModes, objectiveAvailableInScene, objectiveProgress } from './quest-rules.js';
+import { holderFor, itemData } from './quest-items.js';
 import { applyQuestAppearance } from './themes.js';
 
 const POS_STORAGE_KEY = 'loom-achievement.trackerPos';
 
 export class HudTracker {
-  constructor({ isGM, getSetting, getStageId, onOpenManager, onOpenQuestLog }) {
+  constructor({ isGM, getSetting, getStageId, getQuestItem, getOwnedActorIds, onOpenManager, onOpenQuestLog, onUseItem }) {
     this.isGM = isGM;
     this.getSetting = getSetting;
     this.getStageId = getStageId;
+    this.getQuestItem = getQuestItem;
+    this.getOwnedActorIds = getOwnedActorIds;
     this.onOpenManager = onOpenManager;
     this.onOpenQuestLog = onOpenQuestLog;
+    this.onUseItem = onUseItem;
     this.root = null;
+    this.tip = null;
     this.collapsed = false;
     this.theaterActive = false;
     this.lastState = null;
@@ -76,7 +81,9 @@ export class HudTracker {
     if (!body) return;
 
     const gm = this.isGM();
-    const sceneLinks = state?.sceneQuests?.[this.getStageId?.()] ?? {};
+    this.hideTip();
+    const stageId = this.getStageId?.();
+    const sceneLinks = state?.sceneQuests?.[stageId] ?? {};
     const visibleQuests = (state?.quests || []).filter((q) => {
       if (q.status === 'hidden' && !gm) return false;
       if (!isQuestTracked(q.id)) return false;
@@ -100,9 +107,11 @@ export class HudTracker {
             const { done, target, current } = objectiveProgress(q, r);
             const secretTag = r.hidden && gm ? ` (${t('Objective.Hidden')})` : '';
             const countText = groupModes.has(r.mode) ? ` (${t('Objective.CharacterCount', { current, target })})` : target > 1 ? ` (${current}/${target})` : '';
+            const icon = itemModes.has(r.mode) ? this._itemIcon(q, r, current, stageId) : '';
             return `
               <li class="la-req-item ${done ? 'is-done' : ''} ${objectives.includes(r.id) ? 'is-in-scene' : ''}">
                 <span class="la-req-box" role="img" aria-label="${done ? t('Objective.Done') : t('Objective.Pending')}"></span>
+                ${icon}
                 <span class="la-req-text">${escapeHtml(r.label)}${countText}${secretTag}</span>
               </li>
             `;
@@ -121,6 +130,68 @@ export class HudTracker {
         `;
       })
       .join('');
+  }
+
+  /** Ícone do item de missão na linha do objetivo; "use-item" fica clicável só para quem tem o item. */
+  _itemIcon(quest, req, current, stageId) {
+    const item = this.getQuestItem?.(req.itemKey);
+    if (!item) return '';
+    const img = item.imgUrl || item.img || 'icons/svg/item-bag.svg';
+    const usesItem = req.mode === 'use-item';
+    const usable = this._canUse(quest, req, stageId);
+    const attrs = usable ? 'data-use-item role="button" tabindex="0"' : '';
+    return `<span class="la-req-icon ${usesItem ? 'is-use' : ''} ${usesItem && !usable ? 'is-dim' : ''}" data-tip-quest="${escapeHtml(quest.id)}" data-tip-req="${escapeHtml(req.id)}" ${attrs}><img src="${escapeHtml(img)}" alt=""><b class="la-req-count">${current}</b></span>`;
+  }
+
+  _canUse(quest, req, stageId) {
+    return req.mode === 'use-item'
+      && Boolean(holderFor(req.holders, this.getOwnedActorIds?.() ?? []))
+      && !objectiveProgress(quest, req).done
+      && objectiveAvailableInScene(this.lastState?.sceneQuests, stageId, quest.id, req.id);
+  }
+
+  _findObjective(el) {
+    const anchor = el.closest('[data-tip-quest]');
+    const quest = this.lastState?.quests?.find((entry) => entry.id === anchor?.dataset.tipQuest);
+    const req = quest?.requirements?.find((entry) => entry.id === anchor?.dataset.tipReq);
+    return { quest, req };
+  }
+
+  _tooltipHtml(quest, req, stageId) {
+    const item = this.getQuestItem?.(req.itemKey) ?? {};
+    const img = item.imgUrl || item.img || 'icons/svg/item-bag.svg';
+    const holders = (req.holders ?? []).map((holder) => (holder.quantity > 1 ? `${holder.name} ×${holder.quantity}` : holder.name));
+    const who = holders.length ? t('QuestItem.HeldBy', { names: holders.join(', ') }) : t('QuestItem.NoneHeld');
+    let use = '';
+    if (req.mode === 'use-item') {
+      if (this._canUse(quest, req, stageId)) use = t('QuestItem.UseHint');
+      else if (!objectiveAvailableInScene(this.lastState?.sceneQuests, stageId, quest.id, req.id)) use = t('QuestItem.UseOtherScene');
+      else use = t('QuestItem.UseNotHeld');
+    }
+    return `
+      <div class="la-item-tip-head"><img src="${escapeHtml(img)}" alt=""><strong>${escapeHtml(item.name || req.label)}</strong></div>
+      <p class="la-item-tip-desc">${escapeHtml(itemData(item).description || '')}</p>
+      <p class="la-item-tip-holders">${escapeHtml(who)}</p>
+      ${use ? `<p class="la-item-tip-use">${escapeHtml(use)}</p>` : ''}`;
+  }
+
+  _showTip(anchor) {
+    const { quest, req } = this._findObjective(anchor);
+    if (!quest || !req) return;
+    if (!this.tip) {
+      this.tip = document.createElement('div');
+      this.tip.className = 'la-item-tip';
+      document.body.appendChild(this.tip);
+    }
+    this.tip.innerHTML = this._tooltipHtml(quest, req, this.getStageId?.());
+    const rect = anchor.getBoundingClientRect();
+    this.tip.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - 248))}px`;
+    this.tip.style.top = `${rect.bottom + 6}px`;
+    this.tip.classList.add('is-visible');
+  }
+
+  hideTip() {
+    this.tip?.classList.remove('is-visible');
   }
 
   _bindEvents(el) {
@@ -142,10 +213,29 @@ export class HudTracker {
     });
 
     el.addEventListener('click', (ev) => {
+      const icon = ev.target.closest('[data-use-item]');
+      if (icon) {
+        const { quest, req } = this._findObjective(icon);
+        if (quest && req) this.onUseItem?.(quest, req);
+        return;
+      }
       const card = ev.target.closest('[data-open-quest]');
       if (card) {
         this.onOpenQuestLog?.(card.dataset.openQuest);
       }
+    });
+
+    el.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter' && ev.target.closest?.('[data-use-item]')) ev.target.click();
+    });
+
+    el.addEventListener('mouseover', (ev) => {
+      const anchor = ev.target.closest('[data-tip-quest]');
+      if (anchor) this._showTip(anchor);
+    });
+    el.addEventListener('mouseout', (ev) => {
+      const anchor = ev.target.closest('[data-tip-quest]');
+      if (anchor && !anchor.contains(ev.relatedTarget)) this.hideTip();
     });
 
     const header = el.querySelector('.la-tracker-header');

@@ -2,6 +2,10 @@
   "LOOM_ACH": {
     "Achievement": {
       "Audio": "Custom audio (optional)",
+      "LinkedQuestsHint": "Ctrl/Cmd-click to pick several. It unlocks when all are complete.",
+      "Scope": "Applies to",
+      "ScopeCharacter": "Character",
+      "ScopePlayer": "Player (owner of the characters)",
       "DefaultDescription": "A memorable deed this session.",
       "Delete": "Delete Achievement",
       "DeleteConfirm": "Delete \"{title}\"?",
@@ -78,6 +82,11 @@
       "AcceptSendFailed": "Could not send the quest acceptance.",
       "GMOnly": "Only the GM can manage Quests and Achievements.",
       "NoSession": "The player's session is not available.",
+      "UseFailed": "Could not use the item.",
+      "UseMessage": "Used “{item}” for “{title}”.",
+      "UseRejected": "The item could not be used here.",
+      "UseSendFailed": "Could not send the use request.",
+      "UseNoItem": "None of your characters has this item.",
       "OpenManagerFailed": "Could not open the GM Panel.",
       "OpenQuestLogFailed": "Could not open the Quest Log.",
       "QuestReserved": "This quest is reserved for the characters chosen by the GM.",
@@ -166,7 +175,8 @@
       "counter": "Manual counter",
       "groupRoll": "Rolls from distinct characters",
       "item": "Hold quest item",
-      "roll": "Roll"
+      "roll": "Roll",
+      "useItem": "Use quest item"
     },
     "QuestEditor": {
       "ActorUnavailable": "Character unavailable",
@@ -228,7 +238,8 @@
       "StatusHidden": "Inactive / Hidden (GM only)",
       "Target": "Target",
       "Title": "Quest title",
-      "UnlinkedItem": "Unlinked item"
+      "UnlinkedItem": "Unlinked item",
+      "UseItemHint": "Players click the item's icon in the Tracker to use it. Each use adds 1. Consumable items lose 1 from the sheet."
     },
     "QuestItem": {
       "Badge": "Quest Item",
@@ -238,7 +249,12 @@
       "Name": "Name",
       "NotUsed": "No quest uses this item yet.",
       "Quantity": "Quantity",
-      "UsedBy": "Used by"
+      "UsedBy": "Used by",
+      "HeldBy": "Held by: {names}",
+      "NoneHeld": "No one in the group has this item.",
+      "UseHint": "Click to use it.",
+      "UseNotHeld": "Only someone who holds this item can use it.",
+      "UseOtherScene": "Use it in the scene linked to this quest."
     },
     "QuestLog": {
       "Accept": "Accept quest",
@@ -306,6 +322,18 @@
     "RollMode": {
       "d20": "D&D / d20 · Total ≥ DC",
       "vtm": "Vampire V5 · Successes ≥ difficulty"
+    },
+    "Recipients": {
+      "Cancel": "Cancel",
+      "Fire": "Unlock",
+      "PlayerOf": "Player of {names}",
+      "Title": "Who receives it?"
+    },
+    "Sheet": {
+      "Character": "From the character",
+      "None": "None yet.",
+      "Player": "From the player",
+      "Tab": "Achievements"
     },
     "Scene": {
       "Empty": "Create a quest in the GM Panel to link it to this scene.",

@@ -47,7 +47,7 @@ store.state.quests.push(quest);
 store.state.achievements.push({
   id: 'a1',
   title: 'Primeira Audiência',
-  link: { type: 'requirement', questId: 'q1', reqId: 'r1' }
+  link: { type: 'requirement', questIds: ['q1'], reqId: 'r1' }
 });
 
 assert.equal(isRequirementDone(quest.requirements[0]), true);
@@ -76,7 +76,7 @@ const player = new AchievementStore({
   onTrigger: (achievement) => observed.push(achievement.id)
 });
 gm.state.quests.push(structuredClone(quest));
-gm.state.achievements.push({ id: 'on-finish', link: { type: 'quest', questId: 'q1' } });
+gm.state.achievements.push({ id: 'on-finish', link: { type: 'quest', questIds: ['q1'] } });
 await gm.saveState();
 await player.load();
 assert.deepEqual(await gm.checkAutoTriggersForQuest(gm.state.quests[0], 'r1'), []);

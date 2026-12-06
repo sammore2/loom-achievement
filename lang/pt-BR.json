@@ -2,6 +2,10 @@
   "LOOM_ACH": {
     "Achievement": {
       "Audio": "Áudio customizado (opcional)",
+      "LinkedQuestsHint": "Ctrl/Cmd-clique para marcar várias. Libera quando todas estiverem concluídas.",
+      "Scope": "Vale para",
+      "ScopeCharacter": "Personagem",
+      "ScopePlayer": "Jogador (dono dos personagens)",
       "DefaultDescription": "Feito memorável na sessão.",
       "Delete": "Excluir Achievement",
       "DeleteConfirm": "Excluir \"{title}\"?",
@@ -78,6 +82,11 @@
       "AcceptSendFailed": "Não foi possível enviar o aceite da missão.",
       "GMOnly": "Apenas o Mestre pode gerenciar Quests e Achievements.",
       "NoSession": "A sessão do jogador não está disponível.",
+      "UseFailed": "Não foi possível usar o item.",
+      "UseMessage": "Usou “{item}” em “{title}”.",
+      "UseRejected": "Não foi possível usar o item aqui.",
+      "UseSendFailed": "Não foi possível enviar o pedido de uso.",
+      "UseNoItem": "Nenhum dos seus personagens tem este item.",
       "OpenManagerFailed": "Não foi possível abrir o Painel do Mestre.",
       "OpenQuestLogFailed": "Não foi possível abrir o Quest Log.",
       "QuestReserved": "Esta missão está reservada aos personagens selecionados pelo Mestre.",
@@ -166,7 +175,8 @@
       "counter": "Contador manual",
       "groupRoll": "Rolagens de personagens distintos",
       "item": "Possuir item de missão",
-      "roll": "Rolagem"
+      "roll": "Rolagem",
+      "useItem": "Usar item de missão"
     },
     "QuestEditor": {
       "ActorUnavailable": "Personagem indisponível",
@@ -228,7 +238,8 @@
       "StatusHidden": "Inativa / Oculta (só Mestre)",
       "Target": "Meta",
       "Title": "Título da Quest",
-      "UnlinkedItem": "Item sem vínculo"
+      "UnlinkedItem": "Item sem vínculo",
+      "UseItemHint": "Os jogadores clicam no ícone do item no Tracker para usar. Cada uso soma 1. Itens consumíveis perdem 1 da ficha."
     },
     "QuestItem": {
       "Badge": "Quest Item",
@@ -238,7 +249,12 @@
       "Name": "Nome",
       "NotUsed": "Nenhuma missão usa este item ainda.",
       "Quantity": "Quantidade",
-      "UsedBy": "Usado em"
+      "UsedBy": "Usado em",
+      "HeldBy": "Com: {names}",
+      "NoneHeld": "Ninguém do grupo tem este item.",
+      "UseHint": "Clique para usar.",
+      "UseNotHeld": "Só quem tem este item pode usá-lo.",
+      "UseOtherScene": "Use na cena vinculada a esta missão."
     },
     "QuestLog": {
       "Accept": "Aceitar missão",
@@ -306,6 +322,18 @@
     "RollMode": {
       "d20": "D&D / d20 · Total ≥ CD",
       "vtm": "Vampiro V5 · Sucessos ≥ dificuldade"
+    },
+    "Recipients": {
+      "Cancel": "Cancelar",
+      "Fire": "Liberar",
+      "PlayerOf": "Jogador de {names}",
+      "Title": "Quem recebe?"
+    },
+    "Sheet": {
+      "Character": "Do personagem",
+      "None": "Nenhuma ainda.",
+      "Player": "Do jogador",
+      "Tab": "Conquistas"
     },
     "Scene": {
       "Empty": "Crie uma missão no Painel do Mestre para vinculá-la a esta cena.",
