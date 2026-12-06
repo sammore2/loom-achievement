@@ -79,12 +79,7 @@ export class AchievementStore {
   async _fetchRemote(worldId) {
     const res = await this.api.get(`/module-settings/${worldId}/${MODULE_ID}`);
     const data = res?.data ?? res ?? {};
-    if (data[KEY_STATE]) return { state: data[KEY_STATE], trigger: data[KEY_TRIGGER] };
-    // Mundos salvos pela 0.2.1 guardaram o estado na tabela do core.js. Lê uma vez, enquanto o
-    // motor ainda carrega o core.js; o mestre regrava nas configurações e a tabela deixa de ser usada.
-    const legacy = await this.api.get(`/addons/${MODULE_ID}/state?worldId=${encodeURIComponent(worldId)}`).catch(() => null);
-    if (legacy?.state) return { state: legacy.state, trigger: legacy.trigger, migrate: true };
-    return { state: null, trigger: data[KEY_TRIGGER] };
+    return { state: data[KEY_STATE], trigger: data[KEY_TRIGGER] };
   }
 
   async load() {
@@ -97,7 +92,6 @@ export class AchievementStore {
       for (const event of this.state.bannerEvents) this._rememberBanner(event.id);
       if (remote.trigger?.id) this._rememberBanner(remote.trigger.id);
       this.onStateChange?.(this.state);
-      if (remote.migrate && this.isGM()) await this.saveState();
     } catch (err) {
       console.warn('[loom-achievement] Falha ao carregar estado:', err);
     }

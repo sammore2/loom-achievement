@@ -14,7 +14,6 @@
   "coverUrl": "/marketplace/addons/loom-achievement/assets/cover.webp",
   "backgroundUrl": "/marketplace/addons/loom-achievement/assets/cover.webp",
   "active": true,
-  "core": "core.js",
   "client": "client.js",
   "itemTypes": [
     "questItem"

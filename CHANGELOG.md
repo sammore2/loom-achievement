@@ -2,7 +2,7 @@
 
 ## [0.2.2]
 
-- Quests and achievements are saved in the module settings again, instead of a table created by server code. Worlds saved by 0.2.1 are copied over the first time the GM opens them. Prepares for LoomVTT no longer running addon server code.
+- Quests and achievements are saved in the module settings again, instead of a table created by server code. The addon no longer has server code.
 
 ## [0.2.1]
 
