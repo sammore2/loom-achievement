@@ -15,27 +15,36 @@ function parse(json) {
 
 export default async function init(ctx) {
   const { Router, registerRoutes, logger } = ctx;
-  let ready = null;
+  // One check per database: switching worlds switches the database behind ctx.db.
+  const ready = new WeakMap();
 
-  // Created lazily: the engine has no "world database is ready" hook.
+  // ctx.db(TABLE) goes to the active world's database, but ctx.db.schema goes to Loom's core
+  // database. The table is created through the same connection the queries use, or it lands
+  // in the wrong database. The builder is returned inside an object: a knex builder is
+  // thenable, so returning it straight from an async function would run a SELECT instead.
   const table = async () => {
-    const db = ctx.db;
-    ready ??= (async () => {
-      if (!(await db.schema.hasTable(TABLE))) {
-        await db.schema.createTable(TABLE, (t) => {
-          t.string('world_id').primary();
-          t.text('state_json').notNullable().defaultTo('{}');
-          t.text('trigger_json');
-          t.bigInteger('updated_at').notNullable();
-        });
-      }
-    })().catch((error) => { ready = null; throw error; });
-    await ready;
-    return db(TABLE);
+    const rows = ctx.db(TABLE);
+    const client = rows.client;
+    if (!ready.has(client)) {
+      const check = (async () => {
+        if (!(await client.schemaBuilder().hasTable(TABLE))) {
+          await client.schemaBuilder().createTable(TABLE, (t) => {
+            t.string('world_id').primary();
+            t.text('state_json').notNullable().defaultTo('{}');
+            t.text('trigger_json');
+            t.bigInteger('updated_at').notNullable();
+          });
+        }
+      })();
+      ready.set(client, check);
+      check.catch(() => ready.delete(client));
+    }
+    await ready.get(client);
+    return { rows };
   };
 
   const upsert = async (worldId, fields) => {
-    const rows = await table();
+    const { rows } = await table();
     const row = { world_id: worldId, updated_at: Date.now(), ...fields };
     await rows.insert({ state_json: '{}', ...row }).onConflict('world_id').merge(Object.keys(row));
   };
@@ -46,7 +55,8 @@ export default async function init(ctx) {
     try {
       const worldId = String(req.auth?.worldId || req.query.worldId || '');
       if (!worldId) return res.status(400).json({ error: 'worldId required' });
-      const row = await (await table()).where({ world_id: worldId }).first();
+      const { rows } = await table();
+      const row = await rows.where({ world_id: worldId }).first();
       res.json({ state: parse(row?.state_json), trigger: parse(row?.trigger_json) });
     } catch (error) {
       logger.error('Failed to read state', { error: error.message });

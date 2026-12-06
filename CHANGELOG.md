@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.2.1]
+
+- Fixed "Failed to save state": the GM Panel could not save quests or achievements, and the quest list could load empty.
+
 ## [0.2.0]
 
 - Quest Item: a new item type for any system (needs LoomVTT 3.2.5 or later), with its own sheet: quantity, description, "removed from the sheet when the quest is completed" and the quests that use it.
