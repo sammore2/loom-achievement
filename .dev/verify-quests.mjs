@@ -27,7 +27,7 @@ const api = {
       throw new Error('Connection dropped after inventory committed');
     }
   },
-  async put(_path, payload) { if (payload.state) savedState = structuredClone(payload.state); }
+  async put(_path, payload) { if (payload.value) savedState = structuredClone(payload.value); }
 };
 const store = new AchievementStore({ api, isGM: () => true, getWorldId: () => 'world' });
 const quest = {

@@ -71,32 +71,20 @@ export class AchievementStore {
     this.state = createDefaultState();
     this.lastSeenTriggerId = null;
     this.seenBannerEvents = new Set();
-    this.useAddonSqlite = true;
     this._pollTimer = null;
     this._wsUnsub = null;
     this.questActions = Promise.resolve();
   }
 
   async _fetchRemote(worldId) {
-    if (this.useAddonSqlite) {
-      try {
-        const res = await this.api.get(`/addons/${MODULE_ID}/state?worldId=${encodeURIComponent(worldId)}`);
-        if (res && ('state' in res || 'trigger' in res)) {
-          if (res.state) return { state: res.state, trigger: res.trigger };
-          // Tabela do addon ainda vazia neste mundo: traz o que estava salvo nas configurações
-          // do módulo (onde o addon gravava antes). O próximo save do mestre já vai para a tabela.
-          const legacy = await this.api.get(`/module-settings/${worldId}/${MODULE_ID}`).catch(() => null);
-          const data = legacy?.data ?? legacy ?? {};
-          return { state: data[KEY_STATE] ?? null, trigger: res.trigger ?? data[KEY_TRIGGER] };
-        }
-      } catch (error) {
-        if (error.status !== 404 && error.status !== 405) throw error;
-      }
-      this.useAddonSqlite = false;
-    }
     const res = await this.api.get(`/module-settings/${worldId}/${MODULE_ID}`);
     const data = res?.data ?? res ?? {};
-    return { state: data[KEY_STATE], trigger: data[KEY_TRIGGER] };
+    if (data[KEY_STATE]) return { state: data[KEY_STATE], trigger: data[KEY_TRIGGER] };
+    // Mundos salvos pela 0.2.1 guardaram o estado na tabela do core.js. Lê uma vez, enquanto o
+    // motor ainda carrega o core.js; o mestre regrava nas configurações e a tabela deixa de ser usada.
+    const legacy = await this.api.get(`/addons/${MODULE_ID}/state?worldId=${encodeURIComponent(worldId)}`).catch(() => null);
+    if (legacy?.state) return { state: legacy.state, trigger: legacy.trigger, migrate: true };
+    return { state: null, trigger: data[KEY_TRIGGER] };
   }
 
   async load() {
@@ -109,6 +97,7 @@ export class AchievementStore {
       for (const event of this.state.bannerEvents) this._rememberBanner(event.id);
       if (remote.trigger?.id) this._rememberBanner(remote.trigger.id);
       this.onStateChange?.(this.state);
+      if (remote.migrate && this.isGM()) await this.saveState();
     } catch (err) {
       console.warn('[loom-achievement] Falha ao carregar estado:', err);
     }
@@ -122,21 +111,10 @@ export class AchievementStore {
     const previousRevision = Number(this.state.revision || 0);
     this.state.revision = previousRevision + 1;
     try {
-      if (this.useAddonSqlite) {
-        try {
-          const saved = await this.api.put(`/addons/${MODULE_ID}/state`, { worldId, state: this.state });
-          if (saved === null) this.useAddonSqlite = false;
-        } catch (error) {
-          if (error.status !== 404 && error.status !== 405) throw error;
-          this.useAddonSqlite = false;
-        }
-      }
-      if (!this.useAddonSqlite) {
-        await this.api.put(`/module-settings/${worldId}/${MODULE_ID}/${KEY_STATE}`, {
-          value: this.state,
-          scope: 'world'
-        });
-      }
+      await this.api.put(`/module-settings/${worldId}/${MODULE_ID}/${KEY_STATE}`, {
+        value: this.state,
+        scope: 'world'
+      });
     } catch (error) {
       this.state.revision = previousRevision;
       throw error;

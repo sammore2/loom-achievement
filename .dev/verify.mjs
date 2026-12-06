@@ -57,7 +57,7 @@ assert.equal(fired.length, 1);
 assert.equal(fired[0].ach.id, 'a1');
 assert.ok(store.state.unlocked['a1']);
 assert.equal(puts.length, 1);
-assert.equal(puts[0].body.state.bannerEvents[0].id, fired[0].payload.id);
+assert.equal(puts[0].body.value.bannerEvents[0].id, fired[0].payload.id);
 
 let persisted = createDefaultState();
 const observed = [];
@@ -67,7 +67,7 @@ const api = {
   async put(url, body) {
     assert.match(url, /\/state$/);
     if (fail) throw new Error('save failed');
-    persisted = structuredClone(body.state);
+    persisted = structuredClone(body.value);
   }
 };
 const gm = new AchievementStore({ api, getWorldId: () => 'world-1', isGM: () => true });

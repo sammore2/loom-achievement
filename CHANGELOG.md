@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.2.2]
+
+- Quests and achievements are saved in the module settings again, instead of a table created by server code. Worlds saved by 0.2.1 are copied over the first time the GM opens them. Prepares for LoomVTT no longer running addon server code.
+
 ## [0.2.1]
 
 - Fixed "Failed to save state": the GM Panel could not save quests or achievements, and the quest list could load empty.
