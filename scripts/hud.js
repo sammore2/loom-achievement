@@ -81,7 +81,7 @@ export class HudTracker {
       if (q.status === 'hidden' && !gm) return false;
       if (!isQuestTracked(q.id)) return false;
       const status = q.status || 'active';
-      return status === 'active' || status === 'available' || (status === 'completed' && q.showWhenCompleted);
+      return status === 'active' || (status === 'completed' && q.showWhenCompleted);
     }).sort((a, b) => Number(Object.hasOwn(sceneLinks, b.id)) - Number(Object.hasOwn(sceneLinks, a.id)));
 
     if (!visibleQuests.length) {
@@ -113,7 +113,6 @@ export class HudTracker {
           <div class="la-quest-card ${isInScene ? 'is-in-scene' : ''}" data-open-quest="${q.id}" data-category="${escapeHtml(q.category || 'main')}" data-status="${escapeHtml(q.status || 'active')}">
             <div class="la-quest-card-head">
               <span class="la-quest-name">${escapeHtml(q.title)}</span>
-              ${q.status === 'available' ? `<span class="la-tracker-status">${t('Status.available')}</span>` : ''}
               ${q.status === 'completed' ? `<span class="la-tracker-status">${t('Status.completed')}</span>` : ''}
               ${isInScene ? `<span class="la-tracker-scene">${t('Tracker.FromScene')}</span>` : ''}
             </div>

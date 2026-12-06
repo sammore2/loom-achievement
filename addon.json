@@ -1,7 +1,7 @@
 {
   "name": "loom-achievement",
   "title": "Loom Achievements & Quests",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "engine": "loom",
   "type": "addon",
   "engineVersion": ">=3.2.5",

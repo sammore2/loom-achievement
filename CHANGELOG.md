@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.2.3]
+
+- The quest tracker only shows accepted quests. Available quests no longer appear there.
+
 ## [0.2.2]
 
 - Quests and achievements are saved in the module settings again, instead of a table created by server code. The addon no longer has server code.
