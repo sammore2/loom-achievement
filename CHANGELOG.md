@@ -9,7 +9,7 @@
 - Achievements now have "Applies to": the player (default) or the character.
 - Automatic achievements can wait for several quests. They unlock when all of them are complete.
 - Automatic achievements go to who took part in every quest. A player who used different characters still counts.
-- Manual unlock asks who receives it. The scene's characters or players are checked; uncheck the ones who should not get it. Leave all unchecked for everyone.
+- Manual unlock asks who receives it: the online players or characters are listed, others are found by typing their name, and "All online" picks everyone connected.
 - Each unlock keeps who received it. Achievements saved before this version still show for everyone.
 - Character sheets get an "Achievements" tab, with the character's achievements and the player's. Needs LoomVTT with sheet tabs.
 - Quest givers show a "!" or "?" marker over the NPC. Needs LoomVTT with markers; without them the addon works, just without the markers.
