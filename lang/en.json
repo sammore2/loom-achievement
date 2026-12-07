@@ -56,6 +56,23 @@
       "NewAchievement": "New Achievement",
       "Unlocked": "Achievement Unlocked!"
     },
+    "Catalog": {
+      "AllFolders": "All groups",
+      "AllStatuses": "All statuses",
+      "AllTriggers": "All triggers",
+      "Auto": "Automatic",
+      "EditAchievement": "Edit Achievement",
+      "EditQuest": "Edit Quest",
+      "Empty": "No items found.",
+      "Folder": "Group / Folder (optional)",
+      "FolderPlaceholder": "e.g. Act 1, Coterie, Bosses…",
+      "Manual": "Manual",
+      "ObjectivesCount": "{done}/{total} objectives",
+      "SearchAchievements": "Search achievements…",
+      "SearchQuests": "Search quests…",
+      "Ungrouped": "Ungrouped",
+      "Unlocked": "Unlocked"
+    },
     "Category": {
       "main": "Main",
       "personal": "Personal",
@@ -90,7 +107,10 @@
       "OpenManagerFailed": "Could not open the GM Panel.",
       "OpenQuestLogFailed": "Could not open the Quest Log.",
       "QuestReserved": "This quest is reserved for the characters chosen by the GM.",
-      "RollRecordFailed": "Could not record the quest objective."
+      "RollRecordFailed": "Could not record the quest objective.",
+      "OfferMessage": "Sent you a quest: {title}",
+      "TurnInMessage": "Wants to turn in the quest: {title}",
+      "AcceptFailed": "Could not accept the quest."
     },
     "Keybind": {
       "Category": "Quests & Achievements",
@@ -111,7 +131,8 @@
         "CompletedDelivered": "Quest completed. Items delivered: {n}.",
         "CompletedPickRecipients": "Quest completed. Choose who receives the items.",
         "Fired": "Achievement shown to the table!",
-        "PickCharacter": "Choose the character to record the contribution."
+        "PickCharacter": "Choose the character to record the contribution.",
+        "Revoked": "Quest removed from players."
       },
       "NewAchievement": "New achievement",
       "NewQuest": "New quest",
@@ -126,13 +147,16 @@
       "RemoveProgress": "Remove progress",
       "ResumeDelivery": "Resume delivery",
       "Reveal": "Reveal",
+      "Revoke": "Revoke",
+      "RevokeConfirm": "Remove \"{title}\" from players? The quest will return to Available and leave the Tracker.",
       "SetRecipients": "Choose recipients",
       "Show": "Show",
       "ShowAgain": "Show again",
       "TargetLabel": "Optional achievement recipient",
       "TargetPlaceholder": "Optional recipient · player or group",
       "ToggleDone": "Mark / unmark as done",
-      "ToggleVisibility": "Hide / reveal"
+      "ToggleVisibility": "Hide / reveal",
+      "AcceptedBy": "Accepted by: {names}"
     },
     "Manager": {
       "Close": "Close GM Panel",
@@ -202,7 +226,15 @@
       },
       "Giver": "Who offers the quest?",
       "Gold": "Gold / Coins",
+      "GroupSheet": "Which group?",
+      "GroupSheetAuto": "All players (or default group)",
+      "GroupType": "System group sheet type",
+      "GroupTypeHint": "Optional: choose the system's group actorType to extract members automatically.",
+      "GroupTypeNone": "None (detect by owners)",
       "Icon": "Icon / Portrait (fa-solid or image)",
+      "IsParty": "Party quest (all players)",
+      "PerActor": "Individual progress per character",
+      "PerActorHint": "Each character has their own progress: whoever succeeds completes it only for themselves (rewards and achievements included); the others stay in progress.",
       "KeepTracked": "Keep in the Tracker after completion",
       "KeepTrackedHint": "When unchecked, the quest leaves the Tracker on completion and stays in the Quest Log.",
       "LegacyCheck": "Previous test: {label}. Add a system test to replace it.",
@@ -234,12 +266,29 @@
       "Rewards": "Rewards (Gold / XP / Items)",
       "Saved": "Quest saved!",
       "SelectOrCreate": "Select or create a quest.",
+      "StartItemDrop": "Drag an item (or Quest Item) to give on accept",
+      "StartItemSearchPlaceholder": "Search table items to give on accept…",
+      "StartItems": "Items given on accept",
+      "StartItemsHint": "Automatically added to the sheet when the quest is accepted or assigned.",
       "Status": "Status",
       "StatusHidden": "Inactive / Hidden (GM only)",
       "Target": "Target",
       "Title": "Quest title",
       "UnlinkedItem": "Unlinked item",
-      "UseItemHint": "Players click the item's icon in the Tracker to use it. Each use adds 1. Consumable items lose 1 from the sheet."
+      "UseItemHint": "Players click the item's icon in the Tracker to use it. Each use adds 1. Consumable items lose 1 from the sheet.",
+      "SearchNpc": "Type an NPC name…",
+      "Send": "Send quest",
+      "SendHint": "Send to the players of the chosen characters",
+      "SendTitle": "Send quest to",
+      "SendFire": "Send",
+      "Assign": "Assign",
+      "AssignHint": "Accept for the chosen characters, without asking",
+      "AssignTitle": "Assign quest to",
+      "AssignFire": "Assign",
+      "OfferNeedsAvailable": "Only available quests can be sent or assigned.",
+      "Sent": "Quest sent to {n} character(s).",
+      "Assigned": "Quest assigned to {n} character(s).",
+      "AssignNone": "No character was assigned (check the participants)."
     },
     "QuestItem": {
       "Badge": "Quest Item",
@@ -289,6 +338,7 @@
       "Objectives": "Objectives",
       "OfferedBy": "Offered by {name}",
       "Rewards": "Rewards",
+      "SearchActor": "Search character by name…",
       "RollFailed": "Could not open the test.",
       "RollTest": "Roll test",
       "Sending": "Sending…",
@@ -325,15 +375,31 @@
     },
     "Recipients": {
       "Cancel": "Cancel",
-      "Fire": "Unlock",
-      "PlayerOf": "Player of {names}",
-      "Title": "Who receives it?"
+      "Fire": "Send",
+      "Title": "Send achievement to",
+      "SearchPlayer": "Type a player or character name…",
+      "SearchCharacter": "Type a character or player name…",
+      "AllOnline": "All online",
+      "Party": "Party",
+      "OnlineNow": "Online now",
+      "NoneOnline": "Nobody online. Type a name to search.",
+      "NoMatch": "No one with that name.",
+      "Remove": "Remove",
+      "NonePicked": "Pick at least one person."
     },
     "Sheet": {
       "Character": "From the character",
       "None": "None yet.",
       "Player": "From the player",
-      "Tab": "Achievements"
+      "Tab": "Achievements",
+      "Count": "achievements",
+      "Points": "points",
+      "QuestItemsTab": "Quest Items",
+      "QuestItemsEmpty": "No quest items on this character.",
+      "QuestItemUse": "Use",
+      "QuestItemRemove": "Remove from sheet",
+      "QuestItemUsedIn": "Quest: {titles}",
+      "QuestItemLoading": "Loading quest items…"
     },
     "Scene": {
       "Empty": "Create a quest in the GM Panel to link it to this scene.",
@@ -447,10 +513,17 @@
     "Tracker": {
       "Collapse": "Collapse / Expand",
       "Empty": "No quests being tracked.",
+      "FilterAll": "All",
+      "FilterParty": "Party",
       "FromScene": "In scene",
       "Manage": "Manage Quests & Achievements",
       "OpenQuestLog": "Open Quest Log",
-      "Title": "Tracker"
+      "Title": "Quest Tracker",
+      "SceneOffers": "Available in this scene ({n})"
+    },
+    "Party": {
+      "Audience": "With: {names}",
+      "Group": "Party"
     },
     "Traits": {
       "d20Abilities": {
@@ -521,6 +594,26 @@
         "survival": "Survival",
         "technology": "Technology"
       }
+    },
+    "Offer": {
+      "Accept": "Accept",
+      "Decline": "Decline",
+      "Close": "Close",
+      "Deliver": "Turn in",
+      "Objectives": "Objectives",
+      "Rewards": "Rewards",
+      "SearchActor": "Search character by name…",
+      "State": {
+        "available": "Available to you",
+        "progress": "In progress",
+        "ready": "Ready to turn in"
+      },
+      "PickCharacterTitle": "Accept as which character?",
+      "PickCharacter": "You have more than one character for this quest.",
+      "ChooseQuestTitle": "Quests from this NPC",
+      "ChooseQuest": "Which quest do you want to open?",
+      "Delivered": "Quest turned in.",
+      "DeliverSent": "Turn-in sent to the GM."
     }
   },
   "loom-achievement": {

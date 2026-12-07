@@ -1,22 +1,34 @@
 import { t } from './i18n.js';
 import { escapeHtml } from './banner.js';
 import { isQuestTracked } from './quest-log-window.js';
-import { groupModes, itemModes, objectiveAvailableInScene, objectiveProgress } from './quest-rules.js';
+import { groupModes, itemModes, objectiveAvailableInScene, objectiveProgress, rollModes } from './quest-rules.js';
 import { holderFor, itemData } from './quest-items.js';
+import { effectiveParticipantIds, isQuestVisibleToViewer, questAudience, viewerQuest } from './recipients.js';
+import { questSystemId } from './quest-system-rolls.js';
 import { applyQuestAppearance } from './themes.js';
 
 const POS_STORAGE_KEY = 'loom-achievement.trackerPos';
 
 export class HudTracker {
-  constructor({ isGM, getSetting, getStageId, getQuestItem, getOwnedActorIds, onOpenManager, onOpenQuestLog, onUseItem }) {
+  constructor({ isGM, getSetting, getStageId, getQuestItem, getOwnedActorIds, getActors, getUsers, isPlayerId, getSceneOffers, onOpenManager, onOpenQuestLog, onOpenOffer, onUseItem, onUpdateObjective, onRollObjective, getSystemId }) {
+    this.onRollObjective = onRollObjective;
+    this.getSystemId = getSystemId;
+    this.getSceneOffers = getSceneOffers;
+    this.onOpenOffer = onOpenOffer;
+    this.offersOpen = false;
     this.isGM = isGM;
     this.getSetting = getSetting;
     this.getStageId = getStageId;
     this.getQuestItem = getQuestItem;
     this.getOwnedActorIds = getOwnedActorIds;
+    this.getActors = getActors;
+    this.getUsers = getUsers;
+    this.isPlayerId = isPlayerId;
     this.onOpenManager = onOpenManager;
     this.onOpenQuestLog = onOpenQuestLog;
     this.onUseItem = onUseItem;
+    this.onUpdateObjective = onUpdateObjective;
+    this.gmFilter = 'all';
     this.root = null;
     this.tip = null;
     this.collapsed = false;
@@ -82,37 +94,99 @@ export class HudTracker {
 
     const gm = this.isGM();
     this.hideTip();
+    const actors = this.getActors?.() ?? [];
+    const users = this.getUsers?.() ?? [];
+    const viewer = {
+      userId: globalThis.Loom?.user?.id ?? '',
+      isGM: gm,
+      actors,
+      users,
+      groupActorType: state?.groupActorType || '',
+      isPlayerId: this.isPlayerId
+    };
     const stageId = this.getStageId?.();
     const sceneLinks = state?.sceneQuests?.[stageId] ?? {};
     const visibleQuests = (state?.quests || []).filter((q) => {
-      if (q.status === 'hidden' && !gm) return false;
+      if (!gm && !isQuestVisibleToViewer(q, viewer)) return false;
       if (!isQuestTracked(q.id)) return false;
-      const status = q.status || 'active';
+      const status = viewerQuest(q, viewer).status || 'active';
       return status === 'active' || (status === 'completed' && q.showWhenCompleted);
     }).sort((a, b) => Number(Object.hasOwn(sceneLinks, b.id)) - Number(Object.hasOwn(sceneLinks, a.id)));
 
+    const offers = this.getSceneOffers?.(state, stageId) ?? [];
+    const offersHtml = offers.length ? `
+      <details class="la-scene-offers" ${this.offersOpen ? 'open' : ''}>
+        <summary>${t('Tracker.SceneOffers', { n: offers.length })}</summary>
+        <ul>${offers.map((q) => `<li><button type="button" class="la-scene-offer" data-open-offer="${q.id}">${escapeHtml(q.title)}</button></li>`).join('')}</ul>
+      </details>` : '';
+
     if (!visibleQuests.length) {
-      body.innerHTML = `<div class="la-tracker-empty">${t('Tracker.Empty')}</div>`;
+      body.innerHTML = `<div class="la-tracker-empty">${t('Tracker.Empty')}</div>${offersHtml}`;
       return;
     }
 
-    body.innerHTML = visibleQuests
-      .map((q) => {
+    const entries = visibleQuests.map((rawQuest) => {
+      const q = viewerQuest(rawQuest, viewer);
+      return {
+        q,
+        audience: questAudience(q, viewer),
+        members: effectiveParticipantIds(q, viewer)
+      };
+    });
+
+    let filterHtml = '';
+    let filteredEntries = entries;
+    if (gm) {
+      const actorIdSet = new Set(entries.flatMap((entry) => entry.audience.actorIds));
+      const filterOpts = [
+        { value: 'all', label: t('Tracker.FilterAll') },
+        ...(entries.some((entry) => entry.audience.isParty) ? [{ value: 'party', label: t('Tracker.FilterParty') }] : []),
+        ...actors.filter((a) => actorIdSet.has(a.id)).map((a) => ({ value: `actor:${a.id}`, label: a.name }))
+      ];
+      if (!filterOpts.some((opt) => opt.value === this.gmFilter)) this.gmFilter = 'all';
+      filterHtml = `<select class="la-tracker-filter" data-tracker-filter aria-label="Filter quests">${filterOpts.map((opt) => `<option value="${escapeHtml(opt.value)}" ${this.gmFilter === opt.value ? 'selected' : ''}>${escapeHtml(opt.label)}</option>`).join('')}</select>`;
+
+      if (this.gmFilter === 'party') {
+        filteredEntries = entries.filter((entry) => entry.audience.isParty);
+      } else if (this.gmFilter.startsWith('actor:')) {
+        const actorId = this.gmFilter.slice(6);
+        filteredEntries = entries.filter((entry) => entry.audience.actorIds.includes(actorId));
+      }
+    }
+
+    body.innerHTML = offersHtml + filterHtml + filteredEntries
+      .map(({ q, audience, members }) => {
         const isInScene = Object.hasOwn(sceneLinks, q.id);
         const objectives = sceneLinks[q.id] ?? [];
         const reqs = (q.requirements || []).filter((r) => gm || !r.hidden)
           .sort((a, b) => Number(objectives.includes(b.id)) - Number(objectives.includes(a.id)));
         const reqList = reqs
           .map((r) => {
-            const { done, target, current } = objectiveProgress(q, r);
+            const { done, target, current } = objectiveProgress(q, r, members);
             const secretTag = r.hidden && gm ? ` (${t('Objective.Hidden')})` : '';
             const countText = groupModes.has(r.mode) ? ` (${t('Objective.CharacterCount', { current, target })})` : target > 1 ? ` (${current}/${target})` : '';
-            const icon = itemModes.has(r.mode) ? this._itemIcon(q, r, current, stageId) : '';
+            const icon = itemModes.has(r.mode) ? this._itemIcon(q, r, current, stageId, members) : '';
+            const systemId = questSystemId(this.getSystemId?.());
+            const canRoll = q.status === 'active' && !done && rollModes.has(r.mode) && Boolean(systemId)
+              && r.checks?.some((check) => check.systemId === systemId)
+              && objectiveAvailableInScene(state?.sceneQuests, stageId, q.id, r.id);
+            const rollBtn = canRoll
+              ? `<button type="button" class="la-tracker-obj-btn la-tracker-roll" data-tracker-roll data-qid="${escapeHtml(q.id)}" data-rid="${escapeHtml(r.id)}" title="${escapeHtml(t('QuestLog.RollTest'))}" aria-label="${escapeHtml(t('QuestLog.RollTest'))}"><i class="fa-solid fa-dice"></i></button>` : '';
+            const objActions = gm && q.status !== 'completed' ? `
+              <span class="la-tracker-obj-actions">
+                ${groupModes.has(r.mode) ? '' : `
+                  <button type="button" class="la-tracker-obj-btn" data-tracker-req="remove" data-qid="${escapeHtml(q.id)}" data-rid="${escapeHtml(r.id)}">−</button>
+                  <button type="button" class="la-tracker-obj-btn" data-tracker-req="add" data-qid="${escapeHtml(q.id)}" data-rid="${escapeHtml(r.id)}">+</button>
+                `}
+                <button type="button" class="la-tracker-obj-btn" data-tracker-req="toggle" data-qid="${escapeHtml(q.id)}" data-rid="${escapeHtml(r.id)}">✓</button>
+              </span>` : '';
             return `
               <li class="la-req-item ${done ? 'is-done' : ''} ${objectives.includes(r.id) ? 'is-in-scene' : ''}">
                 <span class="la-req-box" role="img" aria-label="${done ? t('Objective.Done') : t('Objective.Pending')}"></span>
                 ${icon}
                 <span class="la-req-text">${escapeHtml(r.label)}${countText}${secretTag}</span>
+                ${objActions}
+                ${rollBtn}
               </li>
             `;
           })
@@ -121,9 +195,10 @@ export class HudTracker {
         return `
           <div class="la-quest-card ${isInScene ? 'is-in-scene' : ''}" data-open-quest="${q.id}" data-category="${escapeHtml(q.category || 'main')}" data-status="${escapeHtml(q.status || 'active')}">
             <div class="la-quest-card-head">
-              <span class="la-quest-name">${escapeHtml(q.title)}</span>
+              <span class="la-quest-name" title="${escapeHtml(q.title)}">${escapeHtml(q.title)}</span>
               ${q.status === 'completed' ? `<span class="la-tracker-status">${t('Status.completed')}</span>` : ''}
               ${isInScene ? `<span class="la-tracker-scene">${t('Tracker.FromScene')}</span>` : ''}
+              ${gm && audience.badge ? `<span class="la-tracker-audience" title="${escapeHtml(audience.tooltip || audience.badge)}">${escapeHtml(audience.badge)}</span>` : ''}
             </div>
             ${reqs.length ? `<ul class="la-req-list">${reqList}</ul>` : ''}
           </div>
@@ -133,20 +208,27 @@ export class HudTracker {
   }
 
   /** Ícone do item de missão na linha do objetivo; "use-item" fica clicável só para quem tem o item. */
-  _itemIcon(quest, req, current, stageId) {
+  _itemIcon(quest, req, current, stageId, members = []) {
     const item = this.getQuestItem?.(req.itemKey);
     if (!item) return '';
     const img = item.imgUrl || item.img || 'icons/svg/item-bag.svg';
     const usesItem = req.mode === 'use-item';
-    const usable = this._canUse(quest, req, stageId);
+    const usable = this._canUse(quest, req, stageId, members);
     const attrs = usable ? 'data-use-item role="button" tabindex="0"' : '';
     return `<span class="la-req-icon ${usesItem ? 'is-use' : ''} ${usesItem && !usable ? 'is-dim' : ''}" data-tip-quest="${escapeHtml(quest.id)}" data-tip-req="${escapeHtml(req.id)}" ${attrs}><img src="${escapeHtml(img)}" alt=""><b class="la-req-count">${current}</b></span>`;
   }
 
-  _canUse(quest, req, stageId) {
-    return req.mode === 'use-item'
-      && Boolean(holderFor(req.holders, this.getOwnedActorIds?.() ?? []))
-      && !objectiveProgress(quest, req).done
+  _canUse(quest, req, stageId, members = null) {
+    if (req.mode !== 'use-item') return false;
+    const resolved = Array.isArray(members) ? members : effectiveParticipantIds(quest, {
+      actors: this.getActors?.() ?? [],
+      groupActorType: this.lastState?.groupActorType || '',
+      isPlayerId: this.isPlayerId
+    });
+    let owned = this.getOwnedActorIds?.() ?? [];
+    if (!this.isGM() && resolved.length) owned = owned.filter((id) => resolved.includes(id));
+    return Boolean(holderFor(req.holders, owned))
+      && !objectiveProgress(quest, req, resolved).done
       && objectiveAvailableInScene(this.lastState?.sceneQuests, stageId, quest.id, req.id);
   }
 
@@ -212,11 +294,35 @@ export class HudTracker {
       }
     });
 
+    el.addEventListener('change', (ev) => {
+      const select = ev.target.closest('[data-tracker-filter]');
+      if (!select) return;
+      this.gmFilter = select.value || 'all';
+      if (this.lastState) this.render(this.lastState);
+    });
+
     el.addEventListener('click', (ev) => {
+      const rollBtn = ev.target.closest('[data-tracker-roll]');
+      if (rollBtn) {
+        ev.stopPropagation();
+        this.onRollObjective?.(rollBtn.dataset.qid, rollBtn.dataset.rid);
+        return;
+      }
+      const reqBtn = ev.target.closest('[data-tracker-req]');
+      if (reqBtn) {
+        ev.stopPropagation();
+        this.onUpdateObjective?.(reqBtn.dataset.qid, reqBtn.dataset.rid, reqBtn.dataset.trackerReq);
+        return;
+      }
       const icon = ev.target.closest('[data-use-item]');
       if (icon) {
         const { quest, req } = this._findObjective(icon);
         if (quest && req) this.onUseItem?.(quest, req);
+        return;
+      }
+      const offer = ev.target.closest('[data-open-offer]');
+      if (offer) {
+        this.onOpenOffer?.(offer.dataset.openOffer);
         return;
       }
       const card = ev.target.closest('[data-open-quest]');
@@ -224,6 +330,11 @@ export class HudTracker {
         this.onOpenQuestLog?.(card.dataset.openQuest);
       }
     });
+
+    // "toggle" não sobe na árvore: captura no pai para lembrar se a lista de cena ficou aberta.
+    el.addEventListener('toggle', (ev) => {
+      if (ev.target.classList?.contains('la-scene-offers')) this.offersOpen = ev.target.open;
+    }, true);
 
     el.addEventListener('keydown', (ev) => {
       if (ev.key === 'Enter' && ev.target.closest?.('[data-use-item]')) ev.target.click();

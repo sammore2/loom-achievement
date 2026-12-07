@@ -56,6 +56,23 @@
       "NewAchievement": "Nova Conquista",
       "Unlocked": "Conquista Desbloqueada!"
     },
+    "Catalog": {
+      "AllFolders": "Todos os grupos",
+      "AllStatuses": "Todos os status",
+      "AllTriggers": "Todos os disparos",
+      "Auto": "Automática",
+      "EditAchievement": "Editar Conquista",
+      "EditQuest": "Editar Missão",
+      "Empty": "Nenhum item encontrado.",
+      "Folder": "Grupo / Pasta (opcional)",
+      "FolderPlaceholder": "Ex.: Ato 1, Coterie, Chefes…",
+      "Manual": "Manual",
+      "ObjectivesCount": "{done}/{total} objetivos",
+      "SearchAchievements": "Buscar conquistas…",
+      "SearchQuests": "Buscar missões…",
+      "Ungrouped": "Sem grupo",
+      "Unlocked": "Desbloqueada"
+    },
     "Category": {
       "main": "Principal",
       "personal": "Pessoais",
@@ -90,7 +107,10 @@
       "OpenManagerFailed": "Não foi possível abrir o Painel do Mestre.",
       "OpenQuestLogFailed": "Não foi possível abrir o Quest Log.",
       "QuestReserved": "Esta missão está reservada aos personagens selecionados pelo Mestre.",
-      "RollRecordFailed": "Não foi possível registrar o objetivo da missão."
+      "RollRecordFailed": "Não foi possível registrar o objetivo da missão.",
+      "OfferMessage": "Enviou uma missão para você: {title}",
+      "TurnInMessage": "Quer entregar a missão: {title}",
+      "AcceptFailed": "Não foi possível aceitar a missão."
     },
     "Keybind": {
       "Category": "Quests & Achievements",
@@ -111,7 +131,8 @@
         "CompletedDelivered": "Missão concluída. Itens entregues: {n}.",
         "CompletedPickRecipients": "Missão concluída. Escolha quem recebe os itens.",
         "Fired": "Achievement disparado para a mesa!",
-        "PickCharacter": "Escolha o personagem para registrar a contribuição."
+        "PickCharacter": "Escolha o personagem para registrar a contribuição.",
+        "Revoked": "Missão retirada dos jogadores."
       },
       "NewAchievement": "Nova conquista",
       "NewQuest": "Nova missão",
@@ -126,13 +147,16 @@
       "RemoveProgress": "Remover progresso",
       "ResumeDelivery": "Retomar entrega",
       "Reveal": "Revelar",
+      "Revoke": "Retirar",
+      "RevokeConfirm": "Retirar \"{title}\" dos jogadores? A missão voltará para Disponível e sairá do Tracker.",
       "SetRecipients": "Definir quem recebe",
       "Show": "Exibir",
       "ShowAgain": "Exibir novamente",
       "TargetLabel": "Destinatário opcional da conquista",
       "TargetPlaceholder": "Destinatário opcional · jogador ou grupo",
       "ToggleDone": "Marcar / desmarcar como concluído",
-      "ToggleVisibility": "Ocultar / revelar"
+      "ToggleVisibility": "Ocultar / revelar",
+      "AcceptedBy": "Aceita por: {names}"
     },
     "Manager": {
       "Close": "Fechar Painel do Mestre",
@@ -202,7 +226,15 @@
       },
       "Giver": "Quem oferece a missão?",
       "Gold": "Ouro / Moedas",
+      "GroupSheet": "Qual grupo?",
+      "GroupSheetAuto": "Todos os jogadores (ou grupo padrão)",
+      "GroupType": "Tipo de ficha de grupo do sistema",
+      "GroupTypeHint": "Opcional: informe o actorType de grupo do sistema para extrair os membros automaticamente.",
+      "GroupTypeNone": "Nenhum (detectar por donos)",
       "Icon": "Ícone / Retrato (fa-solid ou imagem)",
+      "IsParty": "Quest de grupo (todos os jogadores)",
+      "PerActor": "Progresso individual por personagem",
+      "PerActorHint": "Cada personagem tem o próprio progresso: quem cumprir conclui só para si (recompensa e conquista incluídas); os demais continuam em andamento.",
       "KeepTracked": "Manter no Tracker depois de concluir",
       "KeepTrackedHint": "Desmarcado, a missão sai do Tracker ao concluir e fica no Quest Log.",
       "LegacyCheck": "Teste anterior: {label}. Adicione um teste do sistema para substituí-lo.",
@@ -234,12 +266,29 @@
       "Rewards": "Recompensas (Ouro / XP / Itens)",
       "Saved": "Quest salva!",
       "SelectOrCreate": "Selecione ou crie uma quest.",
+      "StartItemDrop": "Arraste um item (ou Quest Item) para entregar ao aceitar",
+      "StartItemSearchPlaceholder": "Buscar item da mesa para entregar ao aceitar…",
+      "StartItems": "Itens entregues ao aceitar",
+      "StartItemsHint": "Entregues automaticamente na ficha quando a missão é aceita ou atribuída.",
       "Status": "Status",
       "StatusHidden": "Inativa / Oculta (só Mestre)",
       "Target": "Meta",
       "Title": "Título da Quest",
       "UnlinkedItem": "Item sem vínculo",
-      "UseItemHint": "Os jogadores clicam no ícone do item no Tracker para usar. Cada uso soma 1. Itens consumíveis perdem 1 da ficha."
+      "UseItemHint": "Os jogadores clicam no ícone do item no Tracker para usar. Cada uso soma 1. Itens consumíveis perdem 1 da ficha.",
+      "SearchNpc": "Digite o nome do NPC…",
+      "Send": "Enviar missão",
+      "SendHint": "Enviar aos jogadores dos personagens escolhidos",
+      "SendTitle": "Enviar missão para",
+      "SendFire": "Enviar",
+      "Assign": "Atribuir",
+      "AssignHint": "Aceitar pelos personagens escolhidos, sem perguntar",
+      "AssignTitle": "Atribuir missão para",
+      "AssignFire": "Atribuir",
+      "OfferNeedsAvailable": "Só missões disponíveis podem ser enviadas ou atribuídas.",
+      "Sent": "Missão enviada para {n} personagem(ns).",
+      "Assigned": "Missão atribuída a {n} personagem(ns).",
+      "AssignNone": "Nenhum personagem foi atribuído (confira os participantes)."
     },
     "QuestItem": {
       "Badge": "Quest Item",
@@ -289,6 +338,7 @@
       "Objectives": "Objetivos",
       "OfferedBy": "Oferecida por {name}",
       "Rewards": "Recompensas",
+      "SearchActor": "Buscar personagem pelo nome…",
       "RollFailed": "Não foi possível abrir o teste.",
       "RollTest": "Rolar teste",
       "Sending": "Enviando…",
@@ -325,15 +375,31 @@
     },
     "Recipients": {
       "Cancel": "Cancelar",
-      "Fire": "Liberar",
-      "PlayerOf": "Jogador de {names}",
-      "Title": "Quem recebe?"
+      "Fire": "Enviar",
+      "Title": "Enviar conquista para",
+      "SearchPlayer": "Digite o nome do jogador ou do personagem…",
+      "SearchCharacter": "Digite o nome do personagem ou do jogador…",
+      "AllOnline": "Todos online",
+      "Party": "Grupo",
+      "OnlineNow": "Online agora",
+      "NoneOnline": "Ninguém online. Digite um nome para buscar.",
+      "NoMatch": "Ninguém com esse nome.",
+      "Remove": "Remover",
+      "NonePicked": "Escolha pelo menos uma pessoa."
     },
     "Sheet": {
       "Character": "Do personagem",
       "None": "Nenhuma ainda.",
       "Player": "Do jogador",
-      "Tab": "Conquistas"
+      "Tab": "Conquistas",
+      "Count": "conquistas",
+      "Points": "pontos",
+      "QuestItemsTab": "Itens de Missão",
+      "QuestItemsEmpty": "Nenhum item de missão neste personagem.",
+      "QuestItemUse": "Usar",
+      "QuestItemRemove": "Remover da ficha",
+      "QuestItemUsedIn": "Missão: {titles}",
+      "QuestItemLoading": "Carregando itens de missão…"
     },
     "Scene": {
       "Empty": "Crie uma missão no Painel do Mestre para vinculá-la a esta cena.",
@@ -447,10 +513,17 @@
     "Tracker": {
       "Collapse": "Recolher / Expandir",
       "Empty": "Nenhuma missão sendo rastreada.",
+      "FilterAll": "Todas",
+      "FilterParty": "Grupo",
       "FromScene": "Da cena",
       "Manage": "Gerenciar Quests & Achievements",
       "OpenQuestLog": "Abrir Quest Log",
-      "Title": "Tracker"
+      "Title": "Quest Tracker",
+      "SceneOffers": "Disponível nesta cena ({n})"
+    },
+    "Party": {
+      "Audience": "Com: {names}",
+      "Group": "Grupo"
     },
     "Traits": {
       "d20Abilities": {
@@ -521,6 +594,26 @@
         "survival": "Sobrevivência",
         "technology": "Tecnologia"
       }
+    },
+    "Offer": {
+      "Accept": "Aceitar",
+      "Decline": "Recusar",
+      "Close": "Fechar",
+      "Deliver": "Entregar",
+      "Objectives": "Objetivos",
+      "Rewards": "Recompensas",
+      "SearchActor": "Buscar personagem pelo nome…",
+      "State": {
+        "available": "Disponível para você",
+        "progress": "Em andamento",
+        "ready": "Pronta para entregar"
+      },
+      "PickCharacterTitle": "Aceitar com qual personagem?",
+      "PickCharacter": "Você tem mais de um personagem para esta missão.",
+      "ChooseQuestTitle": "Missões deste NPC",
+      "ChooseQuest": "Qual missão você quer abrir?",
+      "Delivered": "Missão entregue.",
+      "DeliverSent": "Entrega enviada ao mestre."
     }
   },
   "loom-achievement": {

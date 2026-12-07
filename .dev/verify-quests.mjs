@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { AchievementStore } from '../scripts/store.js';
+import { AchievementStore, moveQuest } from '../scripts/store.js';
 import { matchesQuestRoll, objectiveProgress } from '../scripts/quest-rules.js';
 import { droppedRewardReference, hasPendingQuestItems, pickLibraryReward, resolveRewardItem } from '../scripts/quest-rewards.js';
 import { rollQuestCheck } from '../scripts/quest-system-rolls.js';
@@ -128,4 +128,10 @@ const tagged = { formula: '1d20 + 5', roll: { total: 16, meta: rollData.extraMet
 assert.equal(matchesQuestRoll(structured, tagged, 'srd5e', 'mission'), true);
 assert.equal(matchesQuestRoll(structured, tagged, 'wod5e', 'mission'), false);
 assert.equal(matchesQuestRoll(structured, event('4', 'playerA', 20), 'srd5e', 'mission'), false);
+const ids = (list) => list.map((q) => q.id).join('');
+const abc = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
+assert.equal(ids(moveQuest(abc, 'c', 'a')), 'cab');
+assert.equal(ids(moveQuest(abc, 'a', 'c')), 'bac');
+assert.equal(ids(moveQuest(abc, 'a', null)), 'bca');
+assert.equal(moveQuest(abc, 'x', 'a'), abc);
 console.log('Quests: scene restriction, d20, Vampire V5, group progress, rewards, retry, and Library passed.');

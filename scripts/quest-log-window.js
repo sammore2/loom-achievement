@@ -2,8 +2,8 @@ import { options, t } from './i18n.js';
 import { BaseWindow, showToast } from '/_loom/sdk/index.js';
 import { escapeHtml } from './banner.js';
 import { uid } from './store.js';
-import { achievementQuestIds } from './recipients.js';
-import { actorCanContribute, groupModes, objectiveAvailableInScene, objectiveProgress, participantIds } from './quest-rules.js';
+import { achievementQuestIds, acceptedActorIds, actorQuestView, effectiveParticipantIds, isQuestVisibleToViewer, questAudience, viewerQuest } from './recipients.js';
+import { actorCanContribute, groupModes, objectiveAvailableInScene, objectiveProgress } from './quest-rules.js';
 import { checkLabel, questSystemId, rollQuestCheck } from './quest-system-rolls.js';
 import { applyQuestAppearance } from './themes.js';
 
@@ -112,6 +112,17 @@ export class QuestLogWindow extends BaseWindow {
     return this.element?.querySelector('.loom-window-body') || this.bodyElement || this.element;
   }
 
+  _viewer(state) {
+    return {
+      userId: globalThis.Loom?.user?.id ?? '',
+      isGM: this.ctx.isGM(),
+      actors: this.ctx.getActors?.() ?? [],
+      users: this.ctx.getUsers?.() ?? [],
+      groupActorType: state?.groupActorType || '',
+      isPlayerId: this.ctx.isPlayerId
+    };
+  }
+
   _renderContent() {
     const body = this._getBodyEl();
     const store = this.ctx?.store;
@@ -119,8 +130,9 @@ export class QuestLogWindow extends BaseWindow {
 
     applyQuestAppearance(this.element, store.state);
     const gm = this.ctx.isGM();
+    const viewer = this._viewer(store.state);
     const sceneLinks = store.state.sceneQuests?.[this.ctx.getStageId?.()] ?? {};
-    const allQuests = (store.state.quests || []).filter((q) => gm || q.status !== 'hidden');
+    const allQuests = (store.state.quests || []).filter((q) => gm || isQuestVisibleToViewer(q, viewer));
     for (const questId of this.pendingAcceptances) {
       const accepted = allQuests.find((q) => q.id === questId && q.status === 'active');
       if (!accepted) continue;
@@ -243,12 +255,17 @@ export class QuestLogWindow extends BaseWindow {
   }
 
   _renderRightParchment(q, state, gm, sceneObjectives) {
+    q = viewerQuest(q, this._viewer(state));
+    const viewer = this._viewer(state);
+    const members = effectiveParticipantIds(q, viewer);
+    const audience = gm ? questAudience(q, viewer) : null;
+    const audienceText = audience && (audience.tooltip || audience.badge);
     const reqs = (q.requirements || []).filter((r) => gm || !r.hidden)
       .sort((a, b) => Number(sceneObjectives.includes(b.id)) - Number(sceneObjectives.includes(a.id)));
     const reqsHtml = reqs.length
       ? reqs
           .map((r) => {
-            const { done, target, current } = objectiveProgress(q, r);
+            const { done, target, current } = objectiveProgress(q, r, members);
             const group = groupModes.has(r.mode);
             const gmControls = gm
               ? `
@@ -298,6 +315,7 @@ export class QuestLogWindow extends BaseWindow {
       <h2 class="la-ql-parchment-title">${escapeHtml(q.title)}</h2>
       ${ORNAMENT_FLOURISH_SVG}
       ${q.giverName ? `<p class="la-quest-giver">${t('QuestLog.OfferedBy', { name: `<strong>${escapeHtml(q.giverName)}</strong>` })}</p>` : ''}
+      ${audienceText ? `<p class="la-quest-audience">${t('Party.Audience', { names: escapeHtml(audienceText) })}</p>` : ''}
       <h3 class="la-ql-parchment-section">${t('QuestLog.Objectives')}</h3>
       <ul class="la-ql-obj-list">${reqsHtml}</ul>
       ${
@@ -356,7 +374,10 @@ export class QuestLogWindow extends BaseWindow {
         acceptBtn.textContent = t('QuestLog.Sending');
         try {
           const accepted = await this.ctx.acceptQuest(quest);
-          if (accepted) this._renderContent();
+          if (accepted === null) {
+            this.pendingAcceptances.delete(quest.id);
+            this._renderContent();
+          } else if (accepted) this._renderContent();
           else if (acceptBtn.isConnected) {
             acceptBtn.textContent = t('QuestLog.AcceptSent');
             showToast(t('QuestLog.AcceptSentToast'), 'info');
@@ -424,29 +445,87 @@ export class QuestLogWindow extends BaseWindow {
     };
   }
 
+  async _pickEligibleActor(title, subtitle, eligible) {
+    const Dialog = globalThis.Loom?.LoomDialog;
+    if (!Dialog?.wait) {
+      return globalThis.Loom?.showSelectDialog?.(
+        title,
+        subtitle,
+        eligible.map((entry) => ({ value: entry.id, label: entry.name }))
+      ) ?? null;
+    }
+    const fold = (text) => String(text ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    let selectedId = eligible[0]?.id ?? null;
+    const root = document.createElement('div');
+    root.className = 'la-pick';
+    root.innerHTML = `
+      ${subtitle ? `<p style="margin:0 0 4px;">${escapeHtml(subtitle)}</p>` : ''}
+      <input class="la-input" type="search" placeholder="${escapeHtml(t('QuestLog.SearchActor'))}">
+      <div class="la-pick-list"></div>`;
+    const input = root.querySelector('input');
+    const list = root.querySelector('.la-pick-list');
+    const draw = () => {
+      const q = fold(input.value).trim();
+      const filtered = q ? eligible.filter((a) => fold(a.name).includes(q)) : eligible;
+      if (!filtered.some((a) => a.id === selectedId)) selectedId = filtered[0]?.id ?? null;
+      list.innerHTML = filtered.length
+        ? filtered.map((a) => `
+          <button type="button" class="la-pick-row ${a.id === selectedId ? 'is-picked' : ''}" data-pick-actor="${escapeHtml(a.id)}">
+            <strong>${escapeHtml(a.name)}</strong>
+          </button>`).join('')
+        : `<small>${escapeHtml(t('Recipients.NoMatch'))}</small>`;
+    };
+    list.addEventListener('click', (ev) => {
+      const btn = ev.target.closest('[data-pick-actor]');
+      if (!btn) return;
+      selectedId = btn.dataset.pickActor;
+      draw();
+    });
+    input.addEventListener('input', draw);
+    draw();
+    const result = await Dialog.wait({
+      window: { title },
+      content: root,
+      buttons: [
+        { action: 'cancel', label: t('Recipients.Cancel'), callback: () => null },
+        { action: 'confirm', label: t('Recipients.Fire') === 'Enviar' ? 'Confirmar' : 'Confirm', default: true, callback: () => selectedId }
+      ]
+    });
+    return result || null;
+  }
+
+  /** Rola o teste de um objetivo sem precisar do Diário aberto (usado pelo ícone de dado do Tracker). */
+  static rollObjective(questId, objectiveId) {
+    return QuestLogWindow.prototype._rollObjective.call(Object.create(QuestLogWindow.prototype), questId, objectiveId);
+  }
+
   async _rollObjective(questId, objectiveId) {
     const state = this.ctx.store.state;
     const quest = state.quests.find((entry) => entry.id === questId && entry.status === 'active');
     const objective = quest?.requirements?.find((entry) => entry.id === objectiveId);
-    if (!objective || (objective.hidden && !this.ctx.isGM()) || objectiveProgress(quest, objective).done
+    const viewer = this._viewer(state);
+    const members = quest ? effectiveParticipantIds(quest, viewer) : [];
+    if (!objective || (objective.hidden && !this.ctx.isGM()) || (!quest.perActor && objectiveProgress(quest, objective, members).done)
       || !objectiveAvailableInScene(state.sceneQuests, this.ctx.getStageId?.(), questId, objectiveId)) return;
     const engine = globalThis.Loom;
     const systemId = questSystemId(this.ctx.getSystemId?.());
     const checks = objective.checks?.filter((check) => check.systemId === systemId) ?? [];
-    const members = participantIds(quest);
-    const eligible = (this.ctx.getActors?.() ?? []).filter((actor) => actor.type !== 'group'
+    const eligible = viewer.actors.filter((actor) => (!viewer.groupActorType || actor.type !== viewer.groupActorType)
       && (!members.length || members.includes(actor.id))
+      && (!quest.perActor || (acceptedActorIds(quest).includes(actor.id) && !quest.actorStates?.[actor.id]?.completed
+        && !objectiveProgress(actorQuestView(quest, actor.id), objective, members).done))
       && (this.ctx.isGM() || actorCanContribute(actor, engine?.user?.id))
       && (systemId !== 'wod5e' || (actor.derivedData?.gamesystem ?? actor.system?.gamesystem ?? actor.systemData?.gamesystem) === 'vampire'));
     if (!checks.length) return;
     if (!eligible.length) throw new Error(t('QuestLog.NoEligible'));
     const choose = engine?.showSelectDialog;
-    if (!choose && (checks.length > 1 || eligible.length > 1)) throw new Error(t('QuestLog.NoSelector'));
+    if (!choose && checks.length > 1) throw new Error(t('QuestLog.NoSelector'));
     const checkId = checks.length === 1 ? checks[0].id
       : await choose(t('QuestLog.ChooseTest'), objective.label, checks.map((entry) => ({ value: entry.id, label: checkLabel(entry) })));
     const check = checks.find((entry) => entry.id === checkId);
     if (!check) return;
-    const actorId = eligible.length === 1 ? eligible[0].id : await choose(t('QuestLog.ChooseActor'), checkLabel(check), eligible.map((entry) => ({ value: entry.id, label: entry.name })));
+    const actorId = eligible.length === 1 ? eligible[0].id
+      : await this._pickEligibleActor(t('QuestLog.ChooseActor'), checkLabel(check), eligible);
     const actor = eligible.find((entry) => entry.id === actorId);
     if (actor) await rollQuestCheck(quest, objective, check, actor);
   }

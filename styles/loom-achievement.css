@@ -26,7 +26,9 @@
   position: fixed;
   top: 52px;
   right: 336px;
-  width: 268px;
+  width: max-content;
+  min-width: 280px;
+  max-width: min(440px, calc(100vw - 24px));
   max-height: 48vh;
   z-index: 45;
   display: flex;
@@ -92,6 +94,7 @@
   color: #f2d9ad;
   letter-spacing: .045em;
   text-transform: uppercase;
+  white-space: nowrap;
 }
 
 .la-tracker-actions {
@@ -161,6 +164,7 @@
   display: flex;
   align-items: center;
   gap: 7px;
+  min-width: 0;
 }
 
 .la-quest-bullet {
@@ -177,6 +181,8 @@
 }
 
 .la-quest-name {
+  flex: 1 0 auto;
+  white-space: nowrap;
   font-weight: 700;
   font-size: 16px;
   color: #e28c7f;
@@ -582,11 +588,11 @@
 }
 
 /* Fechar: medalhão de metal com miolo carmesim, cravado no canto superior direito da moldura */
-:is(#loom-achievement-manager, #loom-achievement-questlog) {
+:is(#loom-achievement-manager, #loom-achievement-questlog, #loom-achievement-editor) {
   --la-close-size: 46px;
 }
 
-:is(#loom-achievement-manager, #loom-achievement-questlog) > .loom-window-header > .loom-window-controls {
+:is(#loom-achievement-manager, #loom-achievement-questlog, #loom-achievement-editor) > .loom-window-header > .loom-window-controls {
   position: absolute;
   /* header do painel: top -9px, laterais 14px. O medalhão monta sobre a borda de cima,
      com o centro 8px abaixo da aresta e 30px da lateral: metade dele fica fora da moldura. */
@@ -600,7 +606,7 @@
 }
 
 /* Rosácea de oito pontas atrás do medalhão: é ela que sai para fora do quadrado */
-:is(#loom-achievement-manager, #loom-achievement-questlog) > .loom-window-header > .loom-window-controls::before {
+:is(#loom-achievement-manager, #loom-achievement-questlog, #loom-achievement-editor) > .loom-window-header > .loom-window-controls::before {
   content: '';
   position: absolute;
   inset: calc(var(--la-close-size) * -.3);
@@ -612,7 +618,7 @@
   z-index: 0;
 }
 
-:is(#loom-achievement-manager, #loom-achievement-questlog) > .loom-window-header > .loom-window-controls > .loom-window-close {
+:is(#loom-achievement-manager, #loom-achievement-questlog, #loom-achievement-editor) > .loom-window-header > .loom-window-controls > .loom-window-close {
   z-index: 1;
 }
 
@@ -622,12 +628,12 @@
   top: calc(12px + 8px - var(--la-close-size) / 2);
 }
 
-:is(#loom-achievement-manager, #loom-achievement-questlog) .loom-window-save-status,
-:is(#loom-achievement-manager, #loom-achievement-questlog) .loom-window-control-btn {
+:is(#loom-achievement-manager, #loom-achievement-questlog, #loom-achievement-editor) .loom-window-save-status,
+:is(#loom-achievement-manager, #loom-achievement-questlog, #loom-achievement-editor) .loom-window-control-btn {
   display: none !important;
 }
 
-:is(#loom-achievement-manager, #loom-achievement-questlog) > .loom-window-header > .loom-window-controls > .loom-window-close {
+:is(#loom-achievement-manager, #loom-achievement-questlog, #loom-achievement-editor) > .loom-window-header > .loom-window-controls > .loom-window-close {
   position: relative !important;
   display: block !important;
   width: var(--la-close-size) !important;
@@ -657,8 +663,8 @@
   transition: filter .15s ease, transform .15s ease, box-shadow .15s ease !important;
 }
 
-:is(#loom-achievement-manager, #loom-achievement-questlog) .loom-window-close::before,
-:is(#loom-achievement-manager, #loom-achievement-questlog) .loom-window-close::after {
+:is(#loom-achievement-manager, #loom-achievement-questlog, #loom-achievement-editor) .loom-window-close::before,
+:is(#loom-achievement-manager, #loom-achievement-questlog, #loom-achievement-editor) .loom-window-close::after {
   content: '' !important;
   position: absolute !important;
   inset: 0 !important;
@@ -672,11 +678,11 @@
   pointer-events: none !important;
 }
 
-:is(#loom-achievement-manager, #loom-achievement-questlog) .loom-window-close::after {
+:is(#loom-achievement-manager, #loom-achievement-questlog, #loom-achievement-editor) .loom-window-close::after {
   transform: rotate(-45deg) !important;
 }
 
-:is(#loom-achievement-manager, #loom-achievement-questlog) > .loom-window-header > .loom-window-controls > .loom-window-close:hover {
+:is(#loom-achievement-manager, #loom-achievement-questlog, #loom-achievement-editor) > .loom-window-header > .loom-window-controls > .loom-window-close:hover {
   filter: brightness(1.18) saturate(1.1) !important;
   transform: scale(1.05) !important;
   box-shadow:
@@ -687,11 +693,11 @@
     inset 0 0 0 1px #00000080 !important;
 }
 
-:is(#loom-achievement-manager, #loom-achievement-questlog) > .loom-window-header > .loom-window-controls > .loom-window-close:active {
+:is(#loom-achievement-manager, #loom-achievement-questlog, #loom-achievement-editor) > .loom-window-header > .loom-window-controls > .loom-window-close:active {
   transform: scale(.96) !important;
 }
 
-:is(#loom-achievement-manager, #loom-achievement-questlog) > .loom-window-header > .loom-window-controls > .loom-window-close:focus-visible {
+:is(#loom-achievement-manager, #loom-achievement-questlog, #loom-achievement-editor) > .loom-window-header > .loom-window-controls > .loom-window-close:focus-visible {
   outline: 2px solid #f0ce96;
   outline-offset: 3px;
 }
@@ -1061,11 +1067,11 @@
 }
 
 @container (max-width: 450px) {
-  :is(#loom-achievement-manager, #loom-achievement-questlog) .loom-window-title {
+  :is(#loom-achievement-manager, #loom-achievement-questlog, #loom-achievement-editor) .loom-window-title {
     inset-inline: 7px auto;
     width: 54%;
   }
-  :is(#loom-achievement-manager, #loom-achievement-questlog) {
+  :is(#loom-achievement-manager, #loom-achievement-questlog, #loom-achievement-editor) {
     --la-close-size: 36px;
   }
 }
@@ -1925,3 +1931,457 @@ i.la-reward-icon { display: grid; place-items: center; background: #3c292a; colo
 .la-qi-quests h4 { margin: 0 0 4px; }
 .la-qi-quests ul { margin: 0; padding-inline-start: 18px; }
 .la-qi-quests p, .la-qi-empty { margin: 0; color: var(--color-text-secondary, #cbbfb0); }
+
+/* Janela "Enviar conquista para" (manager-window.js _pickRecipients) */
+.la-pick { display: flex; flex-direction: column; gap: 8px; min-width: 340px; }
+.la-pick .la-input-row { display: flex; gap: 6px; }
+.la-pick .la-input { flex: 1; }
+.la-pick-chips { display: flex; flex-wrap: wrap; gap: 4px; min-height: 0; }
+.la-pick-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 8px; border-radius: 12px; background: var(--color-accent, #d4af37); color: #111; font-size: 12px; }
+.la-pick-chip button { border: 0; background: none; cursor: pointer; font-size: 14px; line-height: 1; color: inherit; }
+.la-pick-list { display: flex; flex-direction: column; gap: 2px; max-height: 220px; overflow-y: auto; }
+.la-pick-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid transparent; border-radius: 4px; background: rgba(255, 255, 255, 0.04); color: inherit; text-align: left; cursor: pointer; }
+.la-pick-row:hover { background: rgba(255, 255, 255, 0.08); }
+.la-pick-row.is-picked { border-color: var(--color-accent, #d4af37); }
+.la-pick-row small { opacity: 0.6; margin-left: auto; }
+.la-pick-dot { width: 8px; height: 8px; border-radius: 50%; background: #666; flex: none; }
+.la-pick-dot.is-online { background: #3c3; }
+
+/* Aba "Conquistas" da ficha (sheet-tab.js): os banners ficam parados, um por linha, na largura da aba */
+.la-sheet-achievements { display: flex; flex-direction: column; gap: 14px; padding: 12px; }
+.la-sheet-summary { display: flex; align-items: center; gap: 16px; padding: 10px 14px; border-radius: 6px; background: rgba(0, 0, 0, 0.35); border: 1px solid rgba(255, 255, 255, 0.08); }
+.la-sheet-summary i { font-size: 22px; color: var(--color-accent, #d4af37); }
+.la-sheet-summary strong { font-size: 18px; }
+.la-sheet-title { margin: 0 0 8px; font-size: 14px; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.85; }
+.la-sheet-title small { opacity: 0.6; margin-left: 4px; }
+.la-sheet-empty { margin: 0; opacity: 0.6; font-size: 12px; }
+/* Igual ao preview do editor de banners (.la-preview-box): largura pelo conteúdo, dentro do min/max do .la-banner,
+   nunca espremido pela aba. O zoom só reduz tudo junto, sem mudar a proporção. */
+.la-sheet-grid { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; }
+.la-sheet-grid .la-banner { flex: none; width: max-content; zoom: 0.78; animation: none; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5); }
+
+/* Quest Tracker (GM compacto) e audiência */
+.la-tracker-filter {
+  width: 100%;
+  margin-bottom: 6px;
+  padding: 2px 6px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 4px;
+  background: rgba(12, 13, 18, 0.55);
+  color: #e5e7eb;
+  font-size: 11px;
+  cursor: pointer;
+}
+.la-tracker-filter option { background: #14151c; color: #e5e7eb; }
+.la-tracker-audience {
+  flex: none;
+  margin-left: auto;
+  padding: 1px 5px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 3px;
+  background: rgba(12, 13, 18, 0.55);
+  color: #d6c5a7;
+  font-size: 10px;
+  white-space: nowrap;
+}
+.la-tracker-obj-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease;
+}
+.la-req-item:hover .la-tracker-obj-actions,
+.la-req-item:focus-within .la-tracker-obj-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+.la-tracker-obj-btn {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(12, 13, 18, 0.8);
+  color: #e5e7eb;
+  border-radius: 3px;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  line-height: 1;
+  cursor: pointer;
+}
+.la-tracker-obj-btn:hover {
+  border-color: rgba(220, 38, 38, 0.7);
+  color: #fff;
+}
+.la-quest-audience {
+  margin: 0 0 8px;
+  font-size: 12px;
+  opacity: 0.78;
+}
+
+/* Catálogo em cards (Missões e Conquistas) + Janela de edição dedicada */
+.la-catalog-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid #5c4339;
+  border-radius: 5px;
+  background: rgba(16, 11, 13, 0.72);
+}
+.la-catalog-search {
+  flex: 1 1 180px;
+  min-width: 140px;
+}
+.la-catalog-toolbar .la-select {
+  flex: 0 1 auto;
+  width: auto;
+  min-width: 125px;
+}
+.la-manager [hidden] {
+  display: none !important;
+}
+.la-catalog-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #9c7761 #23191d;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-right: 4px;
+}
+.la-folder-group {
+  border: 1px solid #5c433977;
+  border-radius: 6px;
+  background: rgba(18, 12, 14, 0.45);
+  padding: 6px 10px 10px;
+}
+.la-folder-group > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 2px;
+  cursor: pointer;
+  list-style: none;
+  font-family: Cinzel, Georgia, serif;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #f0d7ac;
+  user-select: none;
+}
+.la-folder-group > summary::-webkit-details-marker { display: none; }
+.la-folder-group > summary::before {
+  content: "\f078";
+  font-family: "Font Awesome 6 Free";
+  font-weight: 900;
+  font-size: 10px;
+  color: #c8976a;
+  transition: transform 0.15s ease;
+}
+.la-folder-group:not([open]) > summary::before {
+  transform: rotate(-90deg);
+}
+.la-folder-group > summary small {
+  margin-left: auto;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(200, 151, 106, 0.16);
+  color: #e6cca0;
+  font-family: "Trebuchet MS", "Segoe UI", sans-serif;
+  font-size: 11px;
+}
+.la-folder-group[open] > summary {
+  margin-bottom: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid #6e514455;
+}
+.la-quest-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 10px;
+}
+.la-ach-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  gap: 10px;
+}
+.la-quest-catalog-card.is-dragging { opacity: 0.45; }
+.la-quest-catalog-card.is-drop-before { box-shadow: -3px 0 0 0 var(--la-accent, #ffd200); }
+
+.la-quest-catalog-card {
+  appearance: none;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 12px;
+  border: 1px solid #6e514499;
+  border-left: 3px solid #c8976a;
+  border-radius: 6px;
+  background: linear-gradient(160deg, rgba(38, 24, 27, 0.92), rgba(20, 14, 16, 0.95));
+  box-shadow: inset 0 1px 0 rgba(255, 224, 178, 0.08), 0 4px 10px rgba(0, 0, 0, 0.35);
+  color: #f2e5d3;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+.la-quest-catalog-card[data-category="personal"] { border-left-color: #b8323e; }
+.la-quest-catalog-card[data-category="side"] { border-left-color: #7b93ad; }
+.la-quest-catalog-card[data-status="completed"] { opacity: 0.78; border-left-color: #4f9b6f; }
+.la-quest-catalog-card[data-status="hidden"] { opacity: 0.72; border-style: dashed; }
+.la-quest-catalog-card:hover,
+.la-quest-catalog-card:focus-visible {
+  transform: translateY(-2px);
+  border-color: #d6a875;
+  box-shadow: inset 0 1px 0 rgba(255, 224, 178, 0.16), 0 6px 16px rgba(0, 0, 0, 0.55);
+}
+.la-qcard-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.la-qcard-icon {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 6px;
+  border: 1px solid #93714c88;
+  background: rgba(12, 8, 10, 0.75);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #f0ce96;
+  font-size: 16px;
+  overflow: hidden;
+}
+.la-qcard-icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.la-qcard-head-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.la-qcard-title {
+  font-family: Cinzel, Georgia, serif;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #f7e6c8;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.la-qcard-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+.la-qcard-badges .la-tracker-audience { margin-left: 0; }
+.la-qcard-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.38;
+  color: #cbbba8;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.la-qcard-foot {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.la-qcard-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: #bfa994;
+}
+.la-qcard-rewards {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #e4c38c;
+}
+.la-qcard-bar {
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+.la-qcard-bar > span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #b8323e, #e0aa58);
+}
+
+.la-ach-catalog-card {
+  appearance: none;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 8px;
+  border: 1px solid #6e514488;
+  border-radius: 7px;
+  background: rgba(16, 11, 13, 0.85);
+  color: #f2e5d3;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+.la-ach-catalog-card:hover,
+.la-ach-catalog-card:focus-visible {
+  transform: translateY(-2px);
+  border-color: #d6a875;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.55);
+}
+.la-ach-card-banner {
+  width: 100%;
+  overflow: hidden;
+  border-radius: 5px;
+}
+.la-ach-card-banner .la-banner {
+  animation: none;
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  box-sizing: border-box;
+  zoom: 0.78;
+  pointer-events: none;
+  text-align: left;
+}
+.la-ach-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: #cbbba8;
+}
+.la-ach-pill {
+  padding: 1px 6px;
+  border-radius: 3px;
+  border: 1px solid #6e514488;
+  background: rgba(255, 255, 255, 0.04);
+}
+.la-ach-pill.is-unlocked {
+  border-color: #4f9b6f99;
+  color: #a7f3d0;
+  background: rgba(34, 197, 94, 0.12);
+}
+
+.la-editor-shell {
+  padding-top: 46px;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+.la-editor-modal-pane {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto !important;
+  scrollbar-width: thin;
+  scrollbar-color: #9c7761 #23191d;
+  padding: 12px 14px;
+}
+
+.la-sheet-qi {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+}
+.la-sheet-qi-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.la-sheet-qi-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.la-sheet-qi-img {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  object-fit: cover;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(0, 0, 0, 0.4);
+}
+.la-sheet-qi-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.la-sheet-qi-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.la-sheet-qi-qty {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  font-size: 11px;
+  font-weight: 700;
+}
+.la-sheet-qi-desc {
+  margin: 0;
+  font-size: 12px;
+  opacity: 0.82;
+}
+.la-sheet-qi-quests {
+  font-size: 11px;
+  opacity: 0.65;
+}
+.la-sheet-qi-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+:is(.la-editor-modal-pane, .la-catalog-body)::-webkit-scrollbar {
+  width: 8px;
+}
+:is(.la-editor-modal-pane, .la-catalog-body)::-webkit-scrollbar-track {
+  background: #1b1215;
+  border-radius: 4px;
+}
+:is(.la-editor-modal-pane, .la-catalog-body)::-webkit-scrollbar-thumb {
+  background: #8f6a52;
+  border-radius: 4px;
+  border: 1px solid #23191d;
+}
+:is(.la-editor-modal-pane, .la-catalog-body)::-webkit-scrollbar-thumb:hover {
+  background: #b68663;
+}
+
+.la-tracker-roll { opacity: 1 !important; pointer-events: auto !important; margin-left: auto; }
+.la-tracker-roll i { font-size: 10px; }

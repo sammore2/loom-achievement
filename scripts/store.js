@@ -1,12 +1,13 @@
 import { DEFAULT_THEMES, resolveQuestAppearance } from './themes.js';
-import { deliverQuestItems } from './quest-rewards.js';
+import { deliverQuestItems, deliverStartItems } from './quest-rewards.js';
 import { questOfferId } from './quest-acceptance.js';
 import {
-  actorCanContribute, groupModes, itemModes, matchesQuestRoll, objectiveAvailableInScene,
-  objectiveProgress, participantIds
+  actorCanContribute, addAcceptedBy, groupModes, itemModes, matchesQuestRoll, objectiveAvailableInScene,
+  objectiveProgress, resetQuestProgress
 } from './quest-rules.js';
 import {
-  achievementQuestIds, achievementRecipients, achievementScope, unlockEntry
+  acceptedActorIds, achievementQuestIds, achievementRecipients, achievementScope, actorQuestView, effectiveParticipantIds,
+  isUnlockedFor, ownerPlayerIds, unlockEntry
 } from './recipients.js';
 
 export const MODULE_ID = 'loom-achievement';
@@ -24,6 +25,7 @@ export function createDefaultState() {
     activeThemeId: DEFAULT_THEMES[0].id,
     questAppearance: resolveQuestAppearance(),
     questCustomAppearances: [],
+    groupActorType: '',
     sceneQuests: {},
     itemGrants: [],
     themes: structuredClone(DEFAULT_THEMES),
@@ -38,6 +40,11 @@ export function isRequirementDone(req) {
   return Number(req.current || 0) >= Number(req.target || 1);
 }
 
+export function clearStartItemGrants(grants = [], questId) {
+  const prefix = `${JSON.stringify(['start', questId]).slice(0, -1)},`;
+  return (Array.isArray(grants) ? grants : []).filter((grant) => typeof grant === 'string' && !grant.startsWith(prefix));
+}
+
 /** Conquista salva antes da 0.3.0: `link.questId` vira `link.questIds`; sem `scope`, vale para o jogador. */
 function normalizeAchievement(ach) {
   if (!ach || typeof ach !== 'object') return ach;
@@ -46,6 +53,16 @@ function normalizeAchievement(ach) {
 }
 
 /** Entradas de `unlocked` sem `userIds`/`actorIds` continuam valendo para o mundo todo (ver isUnlockedFor). */
+/** Moves quest `id` to just before `beforeId` (to the end when null). The order of the list is the order players see. */
+export function moveQuest(quests, id, beforeId) {
+  const moving = quests.find((quest) => quest.id === id);
+  if (!moving || id === beforeId) return quests;
+  const rest = quests.filter((quest) => quest.id !== id);
+  const at = beforeId ? rest.findIndex((quest) => quest.id === beforeId) : -1;
+  rest.splice(at < 0 ? rest.length : at, 0, moving);
+  return rest;
+}
+
 export function normalizeState(raw) {
   const base = createDefaultState();
   if (!raw || typeof raw !== 'object') return base;
@@ -58,6 +75,7 @@ export function normalizeState(raw) {
     questAppearance: questCustomAppearances.some((style) => style.id === raw.questAppearance)
       ? raw.questAppearance : resolveQuestAppearance(raw.questAppearance),
     questCustomAppearances,
+    groupActorType: typeof raw.groupActorType === 'string' ? raw.groupActorType : '',
     sceneQuests: raw.sceneQuests && typeof raw.sceneQuests === 'object' && !Array.isArray(raw.sceneQuests) ? raw.sceneQuests : {},
     itemGrants: Array.isArray(raw.itemGrants) ? raw.itemGrants.filter((entry) => typeof entry === 'string') : [],
     themes: Array.isArray(raw.themes) && raw.themes.length ? raw.themes : base.themes,
@@ -71,15 +89,16 @@ export function normalizeState(raw) {
 }
 
 /** A conquista ligada (missão ou objetivo) está cumprida? Missão: todas as missões concluídas. */
-function linkMet(lookup, link) {
+function linkMet(lookup, link, partyCtx = null) {
   const ids = achievementQuestIds(link);
   if (link.type === 'quest') {
     const linked = ids.map(lookup);
     return linked.length > 0 && linked.every((quest) => quest?.status === 'completed');
   }
   const quest = lookup(ids[0]);
+  const members = quest && partyCtx ? effectiveParticipantIds(quest, partyCtx) : null;
   return link.type === 'requirement'
-    && Boolean(quest?.requirements?.some((r) => r.id === link.reqId && objectiveProgress(quest, r).done));
+    && Boolean(quest?.requirements?.some((r) => r.id === link.reqId && objectiveProgress(quest, r, members).done));
 }
 
 export class AchievementStore {
@@ -121,6 +140,18 @@ export class AchievementStore {
       console.warn('[loom-achievement] Falha ao carregar estado:', err);
     }
     return this.state;
+  }
+
+  async reorderQuest(id, beforeId) {
+    const previous = this.state.quests;
+    this.state.quests = moveQuest(previous, id, beforeId);
+    if (this.state.quests === previous) return;
+    try {
+      await this.saveState();
+    } catch (error) {
+      this.state.quests = previous;
+      throw error;
+    }
   }
 
   async saveState() {
@@ -195,6 +226,18 @@ export class AchievementStore {
     return pending;
   }
 
+  _partyCtx() {
+    return {
+      actors: this.getActors?.() ?? [],
+      groupActorType: this.state.groupActorType || '',
+      isPlayerId: this.isPlayerId
+    };
+  }
+
+  _questMembers(quest) {
+    return effectiveParticipantIds(quest, this._partyCtx());
+  }
+
   setSceneQuests(stageId, links) {
     return this.runQuestAction(async () => {
       if (!this.isGM()) return;
@@ -216,14 +259,15 @@ export class AchievementStore {
       const objective = quest?.requirements?.find((entry) => entry.id === objectiveId);
       if (!objective) return;
       const previous = structuredClone(objective);
-      const { current, target, contributors, done } = objectiveProgress(quest, objective);
+      const members = this._questMembers(quest);
+      const { current, target, contributors, done } = objectiveProgress(quest, objective, members);
       if (action === 'visibility') {
         objective.hidden = !objective.hidden;
       } else if (groupModes.has(objective.mode)) {
         if (action === 'toggle') {
           objective.manualComplete = !done;
           if (done) objective.contributors = [];
-        } else if (actorId && (!participantIds(quest).length || participantIds(quest).includes(actorId))) {
+        } else if (actorId && (!members.length || members.includes(actorId))) {
           objective.contributors = action === 'remove'
             ? contributors.filter((id) => id !== actorId)
             : [...new Set([...contributors, actorId])];
@@ -279,17 +323,20 @@ export class AchievementStore {
   }
 
   /** Uso de item (objetivo "use-item"): +1 se o personagem é do dono do pedido e a cena confere. */
-  useQuestItem(request, { actor, userId } = {}) {
+  useQuestItem(request, { actor, userId, gmId } = {}) {
     return this.runQuestAction(async () => {
       if (!this.isGM() || !actor) return false;
       const quest = this.state.quests.find((entry) => entry.id === request.questId);
       const objective = quest?.requirements?.find((entry) => entry.id === request.objectiveId);
       if (quest?.status !== 'active' || objective?.mode !== 'use-item') return false;
-      const members = participantIds(quest);
-      if (members.length && !members.includes(actor.id)) return false;
-      if (!actorCanContribute(actor, userId)) return false;
+      const members = this._questMembers(quest);
+      if (members.length && !members.includes(actor.id) && userId !== gmId) return false;
+      if (!actorCanContribute(actor, userId, gmId)) return false;
       if (!objectiveAvailableInScene(this.state.sceneQuests, request.stageId, quest.id, objective.id)) return false;
-      const { current, target, done } = objectiveProgress(quest, objective);
+      if (quest.perActor) {
+        return this._bumpActorObjective(quest, actor, objective, members, (view) => ({ current: view.current + 1 }));
+      }
+      const { current, target, done } = objectiveProgress(quest, objective, members);
       if (done) return false;
       const previous = structuredClone(objective);
       const previousUnlocked = { ...this.state.unlocked };
@@ -307,16 +354,95 @@ export class AchievementStore {
     });
   }
 
+  /**
+   * Missão `perActor`: soma progresso só para este personagem (`actorStates`). `patch(view)` devolve o novo estado
+   * do objetivo; ao fechar todos os objetivos do personagem, ele conclui sozinho (recompensa e conquista só dele).
+   */
+  async _bumpActorObjective(quest, actor, objective, members, patch) {
+    if (!acceptedActorIds(quest).includes(actor.id) || quest.actorStates?.[actor.id]?.completed) return false;
+    const view = actorQuestView(quest, actor.id);
+    const viewObjective = view.requirements.find((entry) => entry.id === objective.id);
+    const progress = objectiveProgress(view, viewObjective, members);
+    if (progress.done) return false;
+    const next = patch(viewObjective);
+    const previous = structuredClone(quest.actorStates ?? {});
+    quest.actorStates ??= {};
+    const st = (quest.actorStates[actor.id] ??= { objectives: {} });
+    st.objectives ??= {};
+    st.objectives[objective.id] = { ...(st.objectives[objective.id] ?? {}), ...next, current: Math.min(progress.target, next.current ?? progress.current) };
+    try {
+      await this.saveState();
+    } catch (error) {
+      quest.actorStates = previous;
+      throw error;
+    }
+    await this._afterActorChange(quest, actor, members);
+    return true;
+  }
+
+  async _afterActorChange(quest, actor, members) {
+    const view = actorQuestView(quest, actor.id);
+    if (quest.autoComplete && view.requirements.length
+      && view.requirements.every((entry) => objectiveProgress(view, entry, members).done)) {
+      await this._completeForActor(quest, actor);
+    }
+  }
+
+  async _completeForActor(quest, actor) {
+    const st = quest.actorStates[actor.id];
+    const previousStatus = quest.status;
+    st.completed = true;
+    const ids = acceptedActorIds(quest);
+    if (ids.every((id) => quest.actorStates?.[id]?.completed)) quest.status = 'completed';
+    try {
+      await this.saveState();
+    } catch (error) {
+      st.completed = false;
+      quest.status = previousStatus;
+      throw error;
+    }
+    const solo = { ...quest, rewardActorIds: [] };
+    await this._withItemGrantLock(quest, `:${actor.id}`, (saveReceipt) =>
+      deliverQuestItems(this.api, solo, this.state.itemGrants, saveReceipt, [actor.id]));
+    await this._triggerActorAchievements(quest, actor);
+  }
+
+  async _triggerActorAchievements(quest, actor) {
+    for (const ach of this.state.achievements) {
+      const link = ach.link;
+      if (link?.type !== 'quest' || !achievementQuestIds(link).includes(quest.id)) continue;
+      const all = achievementQuestIds(link).every((id) => {
+        const linked = this.state.quests.find((entry) => entry.id === id);
+        return linked?.status === 'completed' || Boolean(linked?.perActor && linked.actorStates?.[actor.id]?.completed);
+      });
+      const scope = achievementScope(ach);
+      const recipients = scope === 'character' ? [actor.id] : ownerPlayerIds(actor, this.isPlayerId);
+      if (!all || !recipients.length || isUnlockedFor(this.state.unlocked[ach.id], scope, recipients[0])) continue;
+      await this.triggerAchievement(ach.id, { source: 'auto', recipients });
+    }
+  }
+
   recordRoll(event, { stageId, systemId, actor, gmId }) {
     return this.runQuestAction(async () => {
       if (!this.isGM() || !event.id || !actorCanContribute(actor, event.userId, gmId)) return;
       const changed = [];
       for (const quest of this.state.quests) {
         if (quest.status !== 'active') continue;
-        const members = participantIds(quest);
+        const members = this._questMembers(quest);
         if (members.length && !members.includes(actor.id)) continue;
+        if (quest.perActor) {
+          for (const objective of quest.requirements ?? []) {
+            const view = actorQuestView(quest, actor.id).requirements.find((entry) => entry.id === objective.id);
+            if (groupModes.has(objective.mode) || view.rollIds?.includes(event.id)
+              || !objectiveAvailableInScene(this.state.sceneQuests, stageId, quest.id, objective.id)
+              || !matchesQuestRoll(objective, event, systemId, quest.id)) continue;
+            await this._bumpActorObjective(quest, actor, objective, members,
+              (current) => ({ current: current.current + 1, rollIds: [...(current.rollIds ?? []), event.id] }));
+          }
+          continue;
+        }
         for (const objective of quest.requirements ?? []) {
-          const progress = objectiveProgress(quest, objective);
+          const progress = objectiveProgress(quest, objective, members);
           if (progress.done || objective.rollIds?.includes(event.id)
             || !objectiveAvailableInScene(this.state.sceneQuests, stageId, quest.id, objective.id)
             || !matchesQuestRoll(objective, event, systemId, quest.id)) continue;
@@ -346,8 +472,9 @@ export class AchievementStore {
 
   async _afterObjectiveChange(quest, objectiveId) {
     const objectives = quest.requirements ?? [];
+    const members = this._questMembers(quest);
     if (quest.status === 'active' && quest.autoComplete && objectives.length
-      && objectives.every((objective) => objectiveProgress(quest, objective).done)) {
+      && objectives.every((objective) => objectiveProgress(quest, objective, members).done)) {
       await this._completeQuest(quest);
     } else {
       await this.checkAutoTriggersForQuest(quest, objectiveId);
@@ -366,30 +493,147 @@ export class AchievementStore {
     return this.runQuestAction(async () => {
       if (!this.isGM()) return false;
       const quest = this.state.quests.find((entry) => entry.id === request.questId);
-      if (quest?.status !== 'available' || questOfferId(quest) !== request.offerId) return false;
-      const participants = participantIds(quest);
-      if (participants.length && (!participants.includes(actor?.id)
-        || !actorCanContribute(actor, request.userId, gmId))) return false;
+      if (!(quest?.status === 'available' || (quest?.perActor && quest.status === 'active')) || questOfferId(quest) !== request.offerId) return false;
+      const party = Boolean(quest.isParty || quest.groupActorId);
+      const participants = this._questMembers(quest);
+      const allActors = this.getActors?.() ?? [];
+      if (participants.length) {
+        const validActor = actor && participants.includes(actor.id) && actorCanContribute(actor, request.userId, gmId);
+        const ownsMember = party && !actor && (request.userId === gmId
+          || allActors.some((entry) => participants.includes(entry.id) && actorCanContribute(entry, request.userId, gmId)));
+        if (!validActor && !ownsMember) return false;
+      } else if (party && request.userId && request.userId !== gmId && this.isPlayerId && !this.isPlayerId(request.userId)) {
+        return false;
+      }
+      const previousAccepted = quest.acceptedBy;
+      const previousStatus = quest.status;
       quest.status = 'active';
+      let nextAccepted = addAcceptedBy(quest.acceptedBy, { actorId: actor?.id ?? '', userId: request.userId ?? '' });
+      if (party && participants.length) {
+        for (const memberId of participants) {
+          const member = allActors.find((entry) => entry.id === memberId);
+          nextAccepted = addAcceptedBy(nextAccepted, {
+            actorId: memberId,
+            userId: ownerPlayerIds(member, this.isPlayerId)[0] ?? ''
+          });
+        }
+      }
+      quest.acceptedBy = nextAccepted;
       try {
         await this.saveState();
       } catch (error) {
-        quest.status = 'available';
+        quest.status = previousStatus;
+        quest.acceptedBy = previousAccepted;
+        throw error;
+      }
+      await this._deliverStartItems(quest, acceptedActorIds(quest))
+        .catch((error) => console.error('[loom-achievement] Falha ao entregar itens iniciais:', error));
+      return true;
+    });
+  }
+
+  /** Mestre atribui a missão a personagens sem pedir confirmação; devolve quantos foram atribuídos. */
+  assignQuest(questId, actorIds) {
+    return this.runQuestAction(async () => {
+      if (!this.isGM()) return 0;
+      const quest = this.state.quests.find((entry) => entry.id === questId);
+      if (!(quest?.status === 'available' || (quest?.perActor && quest.status === 'active'))) return 0;
+      const members = this._questMembers(quest);
+      const targetIds = Array.isArray(actorIds) && actorIds.length ? actorIds
+        : (quest.isParty || quest.groupActorId) ? members : [];
+      const actors = this.getActors().filter((actor) => targetIds.includes(actor.id)
+        && (!members.length || members.includes(actor.id)));
+      if (!actors.length) return 0;
+      const previousAccepted = quest.acceptedBy;
+      const previousStatus = quest.status;
+      quest.status = 'active';
+      quest.acceptedBy = actors.reduce((list, actor) => addAcceptedBy(list, {
+        actorId: actor.id, userId: ownerPlayerIds(actor, this.isPlayerId)[0] ?? ''
+      }), quest.acceptedBy);
+      try {
+        await this.saveState();
+      } catch (error) {
+        quest.status = previousStatus;
+        quest.acceptedBy = previousAccepted;
+        throw error;
+      }
+      await this._deliverStartItems(quest, acceptedActorIds(quest))
+        .catch((error) => console.error('[loom-achievement] Falha ao entregar itens iniciais:', error));
+      return actors.length;
+    });
+  }
+
+  /** Retira a missão dos jogadores: volta para Disponível, limpa aceites, progresso e recibos de startItems. */
+  revokeQuest(questId) {
+    return this.runQuestAction(async () => {
+      if (!this.isGM()) return false;
+      const quest = this.state.quests.find((entry) => entry.id === questId);
+      if (!quest) return false;
+      const previous = structuredClone(quest);
+      const previousGrants = this.state.itemGrants;
+      const previousUnlocked = { ...this.state.unlocked };
+      quest.status = 'available';
+      quest.acceptedBy = [];
+      quest.actorStates = {};
+      quest.offerId = uid('offer');
+      resetQuestProgress(quest);
+      this.relockAutoAchievements(quest);
+      this.state.itemGrants = clearStartItemGrants(this.state.itemGrants, quest.id);
+      try {
+        await this.saveState();
+      } catch (error) {
+        const idx = this.state.quests.indexOf(quest);
+        if (idx >= 0) this.state.quests[idx] = previous;
+        this.state.itemGrants = previousGrants;
+        this.state.unlocked = previousUnlocked;
         throw error;
       }
       return true;
     });
   }
 
+  _withItemGrantLock(quest, lockSuffix, deliver) {
+    const saveReceipt = async (grant) => {
+      this.state.itemGrants.push(grant);
+      try {
+        await this.saveState();
+      } catch (error) {
+        this.state.itemGrants = this.state.itemGrants.filter((id) => id !== grant);
+        throw error;
+      }
+    };
+    const run = () => deliver(saveReceipt);
+    const lockName = `${MODULE_ID}:${this.getWorldId()}:${quest.id}${lockSuffix}`;
+    return globalThis.navigator?.locks ? navigator.locks.request(lockName, run) : run();
+  }
+
+  _deliverStartItems(quest, actorIds) {
+    if (!quest?.startItems?.length || !actorIds?.length) return Promise.resolve(0);
+    return this._withItemGrantLock(quest, ':start', (saveReceipt) =>
+      deliverStartItems(this.api, quest, actorIds, this.state.itemGrants, saveReceipt));
+  }
+
+  deliverQuestStartItems(questId) {
+    return this.runQuestAction(async () => {
+      if (!this.isGM()) return 0;
+      const quest = this.state.quests.find((entry) => entry.id === questId);
+      if (!quest?.startItems?.length) return 0;
+      const accepted = acceptedActorIds(quest);
+      const targets = accepted.length ? accepted : this._questMembers(quest);
+      return this._deliverStartItems(quest, targets);
+    });
+  }
+
   async _completeQuest(quest) {
+    const members = this._questMembers(quest);
     if (quest.status !== 'completed') {
       const previousStatus = quest.status;
       const previousObjectives = structuredClone(quest.requirements);
       quest.status = 'completed';
       for (const objective of quest.requirements ?? []) {
-        if (!objectiveProgress(quest, objective).done) {
+        if (!objectiveProgress(quest, objective, members).done) {
           if (groupModes.has(objective.mode)) objective.manualComplete = true;
-          else objective.current = objectiveProgress(quest, objective).target;
+          else objective.current = objectiveProgress(quest, objective, members).target;
         }
       }
       try {
@@ -403,18 +647,8 @@ export class AchievementStore {
       Promise.resolve(this.onQuestCompleted?.(quest)).catch((error) => console.error('[loom-achievement] Falha após concluir missão:', error));
     }
     await this.checkAutoTriggersForQuest(quest);
-    const giveItems = () => deliverQuestItems(this.api, quest, this.state.itemGrants, async (grant) => {
-      this.state.itemGrants.push(grant);
-      try {
-        await this.saveState();
-      } catch (error) {
-        this.state.itemGrants = this.state.itemGrants.filter((id) => id !== grant);
-        throw error;
-      }
-    });
-    return globalThis.navigator?.locks
-      ? navigator.locks.request(`${MODULE_ID}:${this.getWorldId()}:${quest.id}`, giveItems)
-      : giveItems();
+    return this._withItemGrantLock(quest, '', (saveReceipt) =>
+      deliverQuestItems(this.api, quest, this.state.itemGrants, saveReceipt, members));
   }
 
   /**
@@ -425,9 +659,10 @@ export class AchievementStore {
   relockAutoAchievements(quest) {
     if (!quest) return false;
     let changed = false;
+    const partyCtx = this._partyCtx();
     for (const ach of this.state.achievements) {
       if (this.state.unlocked[ach.id]?.source !== 'auto' || !achievementQuestIds(ach.link).includes(quest.id)) continue;
-      if (!linkMet(this._questLookup(quest), ach.link)) {
+      if (!linkMet(this._questLookup(quest), ach.link, partyCtx)) {
         delete this.state.unlocked[ach.id];
         changed = true;
       }
@@ -446,6 +681,8 @@ export class AchievementStore {
   async checkAutoTriggersForQuest(quest, changedReqId = null) {
     if (!this.isGM() || !quest) return [];
     const triggered = [];
+    const partyCtx = this._partyCtx();
+    const members = this._questMembers(quest);
     for (const ach of this.state.achievements) {
       if (this.state.unlocked[ach.id]?.source === 'auto') continue;
       const link = ach.link;
@@ -454,13 +691,15 @@ export class AchievementStore {
       const matchReq =
         link.type === 'requirement' &&
         (!changedReqId || link.reqId === changedReqId) &&
-        quest.requirements.some((r) => r.id === link.reqId && objectiveProgress(quest, r).done);
+        quest.requirements.some((r) => r.id === link.reqId && objectiveProgress(quest, r, members).done);
 
-      const matchQuest = link.type === 'quest' && linkMet(this._questLookup(quest), link);
+      const matchQuest = link.type === 'quest' && linkMet(this._questLookup(quest), link, partyCtx);
 
       if (matchReq || matchQuest) {
         const quests = achievementQuestIds(link).map(this._questLookup(quest)).filter(Boolean);
-        const recipients = achievementRecipients(achievementScope(ach), quests, { getActors: this.getActors, isPlayerId: this.isPlayerId });
+        const recipients = achievementRecipients(achievementScope(ach), quests, {
+          getActors: this.getActors, isPlayerId: this.isPlayerId, groupActorType: this.state.groupActorType
+        });
         if (Array.isArray(recipients) && !recipients.length) continue;
         const res = await this.triggerAchievement(ach.id, { source: 'auto', recipients });
         if (res) triggered.push(ach);

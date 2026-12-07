@@ -56,4 +56,17 @@ await consumeQuestItems({
 });
 assert.deepEqual(removed, [['pc1', 's1', null], ['pc2', 's2', 3]]);
 
+// Item dado a todos no início: sai da ficha de cada membro (quem aceitou também), mesmo sem objetivo.
+const given = (id, questId, actorId) => ({ id, type: QUEST_ITEM_TYPE, data: { questKey: 'map', loomAchievementGrant: JSON.stringify(['start', questId, 'r1', actorId, 0]) } });
+const groupBag = { pc1: [given('g1', 'qg', 'pc1')], pc3: [given('g3', 'qg', 'pc3'), given('other', 'qx', 'pc3')] };
+const gone = [];
+await consumeQuestItems({
+  quest: { id: 'qg', actorIds: ['pc1'], acceptedBy: [{ actorId: 'pc3', userId: 'u3' }], requirements: [] },
+  getActors: () => [],
+  readInventory: async (id) => groupBag[id] ?? [],
+  isConsumable: () => false,
+  deleteItem: async (actorId, entry) => gone.push([actorId, entry.id])
+});
+assert.deepEqual(gone, [['pc1', 'g1'], ['pc3', 'g3']], 'só os itens desta missão, de todos do grupo');
+
 console.log('Quest items: count, sync, relock and consume passed');

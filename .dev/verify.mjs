@@ -13,7 +13,7 @@ const flatKeys = (obj, prefix = '') => Object.entries(obj).flatMap(([k, v]) =>
   v && typeof v === 'object' ? flatKeys(v, `${prefix}${k}.`) : [`${prefix}${k}`]);
 const langs = Object.fromEntries(addon.languages.map(({ lang, path }) => [lang, JSON.parse(readFileSync(`./${path}`, 'utf8'))]));
 assert.ok(langs.en && langs['pt-BR'], 'addon declara en e pt-BR');
-assert.equal(langs['pt-BR'].LOOM_ACH.Tracker.Title, 'Tracker');
+assert.equal(langs['pt-BR'].LOOM_ACH.Tracker.Title, 'Quest Tracker');
 assert.deepEqual(flatKeys(langs['pt-BR']).sort(), flatKeys(langs.en).sort(), 'pt-BR e en têm as mesmas chaves');
 
 // 2. Theme resolution

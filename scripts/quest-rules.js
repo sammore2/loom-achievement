@@ -36,9 +36,9 @@ export function resetQuestProgress(quest) {
   }
 }
 
-export function objectiveProgress(quest, objective) {
+export function objectiveProgress(quest, objective, resolvedActors = null) {
   const distinct = groupModes.has(objective.mode);
-  const actors = participantIds(quest);
+  const actors = Array.isArray(resolvedActors) ? resolvedActors : participantIds(quest);
   const target = wholeGroupModes.has(objective.mode)
     ? Math.max(1, actors.length)
     : Math.max(1, Math.trunc(Number(objective.target) || 1));
@@ -113,3 +113,14 @@ export function actorCanContribute(actor, userId, gmId) {
   return Number(ownership?.[userId] ?? ownership?.default ?? 0) >= 3;
 }
 
+
+/**
+ * Quem aceitou a missão: uma entrada por personagem; sem personagem, uma por jogador.
+ * Aceitar de novo pelo mesmo personagem troca a entrada (não duplica).
+ */
+export function addAcceptedBy(list, { actorId = '', userId = '' } = {}) {
+  const current = Array.isArray(list) ? list : [];
+  if (!actorId && !userId) return current;
+  const kept = current.filter((entry) => (actorId ? entry.actorId !== actorId : entry.actorId || entry.userId !== userId));
+  return [...kept, { actorId, userId }];
+}

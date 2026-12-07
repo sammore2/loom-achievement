@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { AchievementStore, normalizeState } from '../scripts/store.js';
-import { achievementRecipients, isUnlockedFor, sceneRecipientOptions } from '../scripts/recipients.js';
-import { achievementSheetHtml } from '../scripts/sheet-tab.js';
+import { achievementRecipients, isUnlockedFor, matchCandidates, recipientCandidates } from '../scripts/recipients.js';
+import { sheetEntries } from '../scripts/sheet-tab.js';
 
 const isPlayerId = (id) => id !== 'gm';
 const actors = [
@@ -70,11 +70,17 @@ assert.equal(store.state.unlocked.manual.actorIds, undefined, 'lista vazia = mun
 assert.equal(isUnlockedFor(store.state.unlocked.manual, 'character', 'C'), true);
 assert.ok(persisted?.unlocked?.manual, 'estado salvo');
 
-// 4. Escolha da cena: personagens, ou jogadores donos deles
-const scene = { actors, sceneActorIds: ['A', 'B', 'C'], isPlayerId };
-assert.deepEqual(sceneRecipientOptions('character', scene).map((o) => o.id), ['A', 'B', 'C']);
-assert.deepEqual(sceneRecipientOptions('player', scene).map((o) => o.id), ['U1', 'U2']);
-assert.deepEqual(sceneRecipientOptions('player', { ...scene, sceneActorIds: ['C'] }).map((o) => o.id), ['U2']);
+// 4. Para quem enviar: jogadores ou personagens; vazio mostra quem está online, a busca acha por nome ou dica
+const users = [{ id: 'U1', name: 'Ana', active: true }, { id: 'U2', name: 'Bruno', active: false }, { id: 'gm', name: 'Mestre', active: true }];
+const players = recipientCandidates('player', { actors, users, isPlayerId });
+assert.deepEqual(players.map((c) => c.id), ['U1', 'U2'], 'mestre fora');
+assert.equal(players[0].hint, 'Aragorn, Boromir');
+assert.deepEqual(matchCandidates(players, '').map((c) => c.id), ['U1'], 'sem busca: só online');
+assert.deepEqual(matchCandidates(players, 'cirion').map((c) => c.id), ['U2'], 'busca pelo personagem');
+const chars = recipientCandidates('character', { actors, users, isPlayerId });
+assert.deepEqual(chars.map((c) => c.id), ['A', 'B', 'C']);
+assert.deepEqual(matchCandidates(chars, '').map((c) => c.id), ['A', 'B'], 'personagens de quem está online');
+assert.deepEqual(matchCandidates(chars, 'BRU').map((c) => c.id), ['C'], 'busca pelo dono, sem maiúscula');
 
 // 5. Aba da ficha: personagem e jogador dono; sem dono jogador, só a seção do personagem
 const state = {
@@ -87,15 +93,13 @@ const state = {
     c1: { actorIds: [{ id: 'A', unlockedAt: 1700000000000 }] }
   }
 };
-const sheetA = achievementSheetHtml(state, actors[0], isPlayerId);
-assert.match(sheetA, /Espadachim/);
-assert.match(sheetA, /Herói &lt;b&gt;/, 'texto escapado');
-assert.doesNotMatch(sheetA, /<b>/);
-const sheetC = achievementSheetHtml(state, actors[2], isPlayerId);
-assert.doesNotMatch(sheetC, /Espadachim|Herói/);
-const npc = achievementSheetHtml(state, { id: 'N', ownership: { gm: 3 } }, isPlayerId);
-assert.equal((npc.match(/<h3>/g) ?? []).length, 1, 'sem jogador dono, a seção do jogador some');
-assert.equal((sheetA.match(/<h3>/g) ?? []).length, 2);
-assert.equal(achievementSheetHtml(state, null, isPlayerId), '');
+const ids = (list) => list.map(({ ach }) => ach.id);
+const sheetA = sheetEntries(state, actors[0], isPlayerId);
+assert.deepEqual([ids(sheetA.mine), ids(sheetA.player)], [['c1'], ['p1']]);
+const sheetC = sheetEntries(state, actors[2], isPlayerId);
+assert.deepEqual([ids(sheetC.mine), ids(sheetC.player)], [[], []]);
+const npc = sheetEntries(state, { id: 'N', ownership: { gm: 3 } }, isPlayerId);
+assert.equal(npc.owners.length, 0, 'sem jogador dono, a seção do jogador some');
+assert.equal(sheetEntries(state, null, isPlayerId), null);
 
 console.log('Recipients, migration and sheet checks passed');

@@ -25,7 +25,7 @@ export function questItemKey(item) {
   return String(itemData(item).questKey || item?.id || '');
 }
 
-function itemQuantity(item) {
+export function itemQuantity(item) {
   const quantity = itemData(item).quantity;
   const value = typeof quantity === 'object' ? quantity?.value : quantity;
   const number = Math.trunc(Number(value));
@@ -172,7 +172,10 @@ export function createQuestItemTracker({ store, getActors, readInventory, isGM, 
   let running = Promise.resolve();
 
   const actorsFor = (quest) => {
-    const members = Array.isArray(quest.actorIds) && quest.actorIds.length ? new Set(quest.actorIds) : null;
+    const resolved = store._questMembers?.(quest);
+    const ids = Array.isArray(resolved) && resolved.length ? resolved
+      : Array.isArray(quest.actorIds) && quest.actorIds.length ? quest.actorIds : [];
+    const members = ids.length ? new Set(ids) : null;
     return getActors().filter((actor) => (members ? members.has(actor.id) : actor.type !== 'npc' && hasPlayerOwner(actor)));
   };
 
@@ -224,9 +227,31 @@ function hasPlayerOwner(actor) {
   return Object.entries(ownership ?? {}).some(([userId, level]) => userId !== 'default' && Number(level) >= 3);
 }
 
-/** Remove das fichas os itens entregues, até a quantidade de cada objetivo. */
+/** Item de missão que esta missão entregou ao começar (itens iniciais, um para cada membro do grupo). */
+export function isStartGrantOf(item, questId) {
+  try {
+    const grant = JSON.parse(itemData(item).loomAchievementGrant || 'null');
+    return isQuestItem(item) && Array.isArray(grant) && grant[0] === 'start' && grant[1] === questId;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Ao concluir: os itens de missão que a missão deu a todos saem da ficha de todos; os itens dos
+ * objetivos marcados como consumíveis saem até a quantidade de cada objetivo.
+ */
 export async function consumeQuestItems({ quest, getActors, readInventory, deleteItem, isConsumable }) {
-  const members = Array.isArray(quest.actorIds) && quest.actorIds.length ? quest.actorIds : getActors().filter(hasPlayerOwner).map((actor) => actor.id);
+  const assigned = [...new Set([
+    ...(Array.isArray(quest.actorIds) ? quest.actorIds : []),
+    ...(quest.acceptedBy ?? []).map((entry) => entry.actorId)
+  ].filter(Boolean))];
+  const members = assigned.length ? assigned : getActors().filter(hasPlayerOwner).map((actor) => actor.id);
+  for (const actorId of members) {
+    for (const item of await readInventory(actorId)) {
+      if (isStartGrantOf(item, quest.id)) await deleteItem(actorId, item, null);
+    }
+  }
   for (const objective of quest.requirements ?? []) {
     if (objective.mode !== 'item' || !objective.itemKey || !isConsumable(objective.itemKey)) continue;
     let remaining = Math.max(1, Math.trunc(Number(objective.target) || 1));

@@ -84,41 +84,40 @@ function itemData(item) {
   return raw && typeof raw === 'object' ? raw : {};
 }
 
-export function rewardRecipients(quest) {
-  return quest.rewardActorIds?.length ? [...new Set(quest.rewardActorIds)] : participantIds(quest);
+export function rewardRecipients(quest, resolvedActors = null) {
+  const fallback = Array.isArray(resolvedActors) ? resolvedActors : participantIds(quest);
+  return quest.rewardActorIds?.length ? [...new Set(quest.rewardActorIds)] : fallback;
 }
 
 function rewardQuantity(reward) {
   return Math.min(99, Math.max(1, Math.trunc(Number(reward.quantity) || 1)));
 }
 
-function rewardGrantId(quest, reward, actorId, index) {
-  return JSON.stringify([quest.id, reward.id, actorId, index]);
+function rewardGrantId(quest, reward, actorId, index, prefix = '') {
+  return JSON.stringify(prefix ? [prefix, quest.id, reward.id, actorId, index] : [quest.id, reward.id, actorId, index]);
 }
 
-export function hasPendingQuestItems(quest, receipt = []) {
+export function hasPendingQuestItems(quest, receipt = [], resolvedActors = null) {
   const rewards = (quest.rewards?.items ?? []).filter((item) => item.source && item.id);
-  const recipients = rewardRecipients(quest);
+  const recipients = rewardRecipients(quest, resolvedActors);
   return rewards.some((reward) => !recipients.length || recipients.some((actorId) =>
     Array.from({ length: rewardQuantity(reward) }, (_, index) => rewardGrantId(quest, reward, actorId, index))
       .some((grant) => !receipt.includes(grant))));
 }
 
-export async function deliverQuestItems(api, quest, receipt, saveReceipt) {
-  const rewards = (quest.rewards?.items ?? []).filter((item) => item.source && item.id);
-  if (!rewards.length) return 0;
-  const recipients = rewardRecipients(quest);
-  if (!recipients.length) return 0;
+async function deliverItemList(api, quest, items, recipients, receipt, saveReceipt, grantPrefix = '') {
+  const list = (items ?? []).filter((item) => item.source && item.id);
+  if (!list.length || !recipients.length) return 0;
   let delivered = 0;
   const sources = new Map();
 
   for (const actorId of recipients) {
     const route = `/actors/${encodeURIComponent(actorId)}/items`;
     let inventory;
-    for (const reward of rewards) {
+    for (const reward of list) {
       const quantity = rewardQuantity(reward);
       for (let index = 0; index < quantity; index += 1) {
-        const grant = rewardGrantId(quest, reward, actorId, index);
+        const grant = rewardGrantId(quest, reward, actorId, index, grantPrefix);
         if (receipt.includes(grant)) continue;
         inventory ??= await api.get(route);
         if (!Array.isArray(inventory)) throw new Error(t('Reward.Error.Inventory'));
@@ -126,6 +125,9 @@ export async function deliverQuestItems(api, quest, receipt, saveReceipt) {
           if (!sources.has(reward.source)) sources.set(reward.source, await resolveRewardItem(api, reward.source));
           const source = sources.get(reward.source);
           const data = { ...itemData(source), loomAchievementGrant: grant };
+          if ((source.type === 'loom-achievement.questItem' || source.type === 'questItem') && !data.questKey && source.id) {
+            data.questKey = source.id;
+          }
           if (typeof data.quantity === 'number') data.quantity = 1;
           if (data.quantity && typeof data.quantity === 'object' && 'value' in data.quantity) {
             data.quantity = { ...data.quantity, value: 1 };
@@ -143,4 +145,13 @@ export async function deliverQuestItems(api, quest, receipt, saveReceipt) {
     }
   }
   return delivered;
+}
+
+export async function deliverQuestItems(api, quest, receipt, saveReceipt, resolvedActors = null) {
+  return deliverItemList(api, quest, quest.rewards?.items, rewardRecipients(quest, resolvedActors), receipt, saveReceipt);
+}
+
+export async function deliverStartItems(api, quest, actorIds, receipt, saveReceipt) {
+  const recipients = [...new Set((actorIds ?? []).filter(Boolean))];
+  return deliverItemList(api, quest, quest.startItems, recipients, receipt, saveReceipt, 'start');
 }
