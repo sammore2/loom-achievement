@@ -12,6 +12,13 @@
 - Manual unlock asks who receives it. The scene's characters or players are checked; uncheck the ones who should not get it. Leave all unchecked for everyone.
 - Each unlock keeps who received it. Achievements saved before this version still show for everyone.
 - Character sheets get an "Achievements" tab, with the character's achievements and the player's. Needs LoomVTT with sheet tabs.
+- Quest givers show a "!" or "?" marker over the NPC. Needs LoomVTT with markers; without them the addon works, just without the markers.
+- Clicking a quest giver opens the quest window, with Accept, Decline or Turn in.
+- Who accepted a quest is recorded per character. Achievements go to the contributors first, then to who accepted, then to the GM's participants.
+- The GM can send a quest to characters or assign it, through a name search picker.
+- The Tracker lists the quests available in the current scene.
+- Quests can be reordered by dragging their cards in the GM panel.
+- Quest items handed to the whole group at the start are removed from everyone when the quest completes.
 
 ## [0.2.3]
 
