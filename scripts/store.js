@@ -1,10 +1,17 @@
 import { DEFAULT_THEMES, resolveQuestAppearance } from './themes.js';
-import { deliverQuestItems, deliverStartItems } from './quest-rewards.js';
+import { deliverQuestItems, deliverRewardChoice, deliverStartItems, rewardRecipients } from './quest-rewards.js';
 import { questOfferId } from './quest-acceptance.js';
 import {
-  actorCanContribute, addAcceptedBy, groupModes, itemModes, matchesQuestRoll, objectiveAvailableInScene,
-  objectiveProgress, resetQuestProgress
+  actorCanContribute, addAcceptedBy, failsOnRoll, groupModes, itemModes, objectiveAvailableInScene,
+  objectiveProgress, requiredObjectives, resetQuestProgress, rollOutcome
 } from './quest-rules.js';
+import {
+  applyReputationDeltas, clampReputation, normalizeDeltas, normalizeFactions, normalizeProgress, normalizeReputation, pruneReputation,
+  setReputationValues
+} from './quest-reputation.js';
+import {
+  arcOf, folderArcs, migrateArcs, moveQuestInArcs, nextStepId, normalizeArcs, normalizeChainFields
+} from './quest-chain.js';
 import {
   acceptedActorIds, achievementQuestIds, achievementRecipients, achievementScope, actorQuestView, effectiveParticipantIds,
   isUnlockedFor, ownerPlayerIds, unlockEntry
@@ -30,10 +37,24 @@ export function createDefaultState() {
     itemGrants: [],
     themes: structuredClone(DEFAULT_THEMES),
     quests: [],
+    arcs: [],
     achievements: [],
     bannerEvents: [],
-    unlocked: {}
+    unlocked: {},
+    factions: [],
+    reputation: {},
+    repProgress: {}
   };
+}
+
+/** Recibo de item inicial desta missão para este personagem: ["start", questId, reward, actorId, index]. */
+export function isStartGrantFor(grant, questId, actorId) {
+  try {
+    const parts = JSON.parse(grant);
+    return Array.isArray(parts) && parts[0] === 'start' && parts[1] === questId && parts[3] === actorId;
+  } catch {
+    return false;
+  }
 }
 
 export function isRequirementDone(req) {
@@ -43,6 +64,23 @@ export function isRequirementDone(req) {
 export function clearStartItemGrants(grants = [], questId) {
   const prefix = `${JSON.stringify(['start', questId]).slice(0, -1)},`;
   return (Array.isArray(grants) ? grants : []).filter((grant) => typeof grant === 'string' && !grant.startsWith(prefix));
+}
+
+/** Missão salva antes da cadeia de missões: os campos novos ganham o padrão (ver normalizeChainFields). */
+function normalizeQuest(quest) {
+  if (!quest || typeof quest !== 'object') return quest;
+  // nextQuestId, nextMode e arcTitle eram da missão; agora ficam no arco (state.arcs). folder virou arco (folderArcs).
+  const { nextQuestId, nextMode, arcTitle, folder, ...rest } = quest;
+  return {
+    ...rest,
+    ...normalizeChainFields(quest),
+    reputation: normalizeDeltas(quest.reputation),
+    reputationOnFail: normalizeDeltas(quest.reputationOnFail),
+    rewardChoices: (Array.isArray(quest.rewardChoices) ? quest.rewardChoices : []).filter((item) => item?.source && item.id),
+    rewardChoicePending: (Array.isArray(quest.rewardChoicePending) ? quest.rewardChoicePending : [])
+      .filter((id) => typeof id === 'string' && id),
+    deadline: typeof quest.deadline === 'string' ? quest.deadline : ''
+  };
 }
 
 /** Conquista salva antes da 0.3.0: `link.questId` vira `link.questIds`; sem `scope`, vale para o jogador. */
@@ -69,6 +107,9 @@ export function normalizeState(raw) {
   const questCustomAppearances = Array.isArray(raw.questCustomAppearances)
     ? raw.questCustomAppearances.filter((style) => typeof style?.id === 'string' && typeof style.name === 'string')
     : [];
+  const rawQuests = Array.isArray(raw.quests) ? raw.quests : [];
+  const quests = rawQuests.map(normalizeQuest);
+  const arcs = normalizeArcs(Array.isArray(raw.arcs) ? raw.arcs : migrateArcs(rawQuests, (root) => `arc-${root.id}`), quests);
   return {
     revision: Number(raw.revision || 1),
     activeThemeId: typeof raw.activeThemeId === 'string' ? raw.activeThemeId : base.activeThemeId,
@@ -79,12 +120,16 @@ export function normalizeState(raw) {
     sceneQuests: raw.sceneQuests && typeof raw.sceneQuests === 'object' && !Array.isArray(raw.sceneQuests) ? raw.sceneQuests : {},
     itemGrants: Array.isArray(raw.itemGrants) ? raw.itemGrants.filter((entry) => typeof entry === 'string') : [],
     themes: Array.isArray(raw.themes) && raw.themes.length ? raw.themes : base.themes,
-    quests: Array.isArray(raw.quests) ? raw.quests : [],
+    quests: quests,
+    arcs: normalizeArcs(folderArcs(rawQuests, arcs, quests), quests),
     achievements: Array.isArray(raw.achievements) ? raw.achievements.map(normalizeAchievement) : [],
     bannerEvents: Array.isArray(raw.bannerEvents)
       ? raw.bannerEvents.filter((event) => event?.id && event.achievementId).slice(-BANNER_EVENT_LIMIT)
       : [],
-    unlocked: raw.unlocked && typeof raw.unlocked === 'object' ? raw.unlocked : {}
+    unlocked: raw.unlocked && typeof raw.unlocked === 'object' ? raw.unlocked : {},
+    factions: normalizeFactions(raw.factions),
+    reputation: normalizeReputation(raw.reputation),
+    repProgress: normalizeProgress(raw.repProgress)
   };
 }
 
@@ -97,12 +142,13 @@ function linkMet(lookup, link, partyCtx = null) {
   }
   const quest = lookup(ids[0]);
   const members = quest && partyCtx ? effectiveParticipantIds(quest, partyCtx) : null;
+  // Objetivo falhado conta como resolvido para a missão, mas não dispara conquista de objetivo.
   return link.type === 'requirement'
-    && Boolean(quest?.requirements?.some((r) => r.id === link.reqId && objectiveProgress(quest, r, members).done));
+    && Boolean(quest?.requirements?.some((r) => r.id === link.reqId && !r.failed && objectiveProgress(quest, r, members).done));
 }
 
 export class AchievementStore {
-  constructor({ api, getWorldId, isGM, onStateChange, onTrigger, onQuestCompleted, getActors, isPlayerId }) {
+  constructor({ api, getWorldId, isGM, onStateChange, onTrigger, onQuestCompleted, onQuestAdvanced, onReputationChanged, getActors, isPlayerId }) {
     this.api = api;
     this.getActors = getActors;
     this.isPlayerId = isPlayerId;
@@ -111,8 +157,11 @@ export class AchievementStore {
     this.onStateChange = onStateChange;
     this.onTrigger = onTrigger;
     this.onQuestCompleted = onQuestCompleted;
+    this.onQuestAdvanced = onQuestAdvanced;
+    this.onReputationChanged = onReputationChanged;
 
     this.state = createDefaultState();
+    this._savedReputation = {};
     this.lastSeenTriggerId = null;
     this.seenBannerEvents = new Set();
     this._pollTimer = null;
@@ -133,6 +182,7 @@ export class AchievementStore {
     try {
       const remote = await this._fetchRemote(worldId);
       this.state = normalizeState(remote.state);
+      this._savedReputation = structuredClone(this.state.reputation);
       for (const event of this.state.bannerEvents) this._rememberBanner(event.id);
       if (remote.trigger?.id) this._rememberBanner(remote.trigger.id);
       this.onStateChange?.(this.state);
@@ -160,6 +210,7 @@ export class AchievementStore {
 
     const previousRevision = Number(this.state.revision || 0);
     this.state.revision = previousRevision + 1;
+    this.state.arcs = normalizeArcs(this.state.arcs, this.state.quests);
     try {
       await this.api.put(`/module-settings/${worldId}/${MODULE_ID}/${KEY_STATE}`, {
         value: this.state,
@@ -170,7 +221,28 @@ export class AchievementStore {
       throw error;
     }
     this._broadcast('state', { revision: this.state.revision, state: this.state });
+    this._emitReputation();
     this.onStateChange?.(this.state);
+  }
+
+  /** Valores de reputação que mudaram desde o último salvo: o mestre os grava nos itens vinculados. */
+  _emitReputation() {
+    const before = this._savedReputation ?? {};
+    const after = this.state.reputation ?? {};
+    const changes = [];
+    for (const [actorId, byFaction] of Object.entries(after)) {
+      for (const [factionId, value] of Object.entries(byFaction)) {
+        if (before[actorId]?.[factionId] !== value) changes.push({ actorId, factionId, value });
+      }
+    }
+    // Valor apagado (ex.: "Zerar reputação") vai a 0 na ficha.
+    for (const [actorId, byFaction] of Object.entries(before)) {
+      for (const factionId of Object.keys(byFaction)) {
+        if (after[actorId]?.[factionId] === undefined) changes.push({ actorId, factionId, value: 0 });
+      }
+    }
+    this._savedReputation = structuredClone(after);
+    if (changes.length) this.onReputationChanged?.(changes);
   }
 
   async triggerAchievement(achievementId, { targetLabel = '', previewOnly = false, source = 'manual', recipients = null } = {}) {
@@ -238,6 +310,20 @@ export class AchievementStore {
     return effectiveParticipantIds(quest, this._partyCtx());
   }
 
+  /** Quem recebe a recompensa da missão (itens, escolha e reputação): os mesmos membros que recebem os itens, mais quem aceitou. */
+  _rewardedIds(quest) {
+    return [...new Set([...rewardRecipients(quest, this._questMembers(quest)), ...acceptedActorIds(quest)])];
+  }
+
+  /** Soma a reputação da missão (`reputation` ao concluir, `reputationOnFail` ao falhar). Não salva. */
+  _applyQuestReputation(quest, actorIds, outcome) {
+    const deltas = outcome === 'failed' ? quest.reputationOnFail : quest.reputation;
+    if (!deltas?.length || !actorIds.length) return;
+    const next = applyReputationDeltas(this.state.reputation, actorIds, deltas, this.state.factions, this.state.repProgress);
+    this.state.reputation = next.reputation;
+    this.state.repProgress = next.progress;
+  }
+
   setSceneQuests(stageId, links) {
     return this.runQuestAction(async () => {
       if (!this.isGM()) return;
@@ -261,6 +347,7 @@ export class AchievementStore {
       const previous = structuredClone(objective);
       const members = this._questMembers(quest);
       const { current, target, contributors, done } = objectiveProgress(quest, objective, members);
+      if (action === 'toggle') objective.failed = false;
       if (action === 'visibility') {
         objective.hidden = !objective.hidden;
       } else if (groupModes.has(objective.mode)) {
@@ -382,8 +469,9 @@ export class AchievementStore {
 
   async _afterActorChange(quest, actor, members) {
     const view = actorQuestView(quest, actor.id);
-    if (quest.autoComplete && view.requirements.length
-      && view.requirements.every((entry) => objectiveProgress(view, entry, members).done)) {
+    const required = requiredObjectives(view);
+    if (quest.autoComplete && required.length
+      && required.every((entry) => objectiveProgress(view, entry, members).done)) {
       await this._completeForActor(quest, actor);
     }
   }
@@ -394,17 +482,28 @@ export class AchievementStore {
     st.completed = true;
     const ids = acceptedActorIds(quest);
     if (ids.every((id) => quest.actorStates?.[id]?.completed)) quest.status = 'completed';
+    const previousPending = quest.rewardChoicePending;
+    const previousReputation = this.state.reputation;
+    const previousProgress = this.state.repProgress;
+    if (quest.rewardChoices?.length) quest.rewardChoicePending = [...new Set([...(previousPending ?? []), actor.id])];
+    this._applyQuestReputation(quest, [actor.id], 'completed');
     try {
       await this.saveState();
     } catch (error) {
       st.completed = false;
       quest.status = previousStatus;
+      quest.rewardChoicePending = previousPending;
+      this.state.reputation = previousReputation;
+      this.state.repProgress = previousProgress;
       throw error;
     }
     const solo = { ...quest, rewardActorIds: [] };
     await this._withItemGrantLock(quest, `:${actor.id}`, (saveReceipt) =>
       deliverQuestItems(this.api, solo, this.state.itemGrants, saveReceipt, [actor.id]));
     await this._triggerActorAchievements(quest, actor);
+    if (quest.status === 'completed' && previousStatus !== 'completed') {
+      await this._advanceChain(quest, 'completed').catch((error) => console.error('[loom-achievement] Falha ao avançar a cadeia:', error));
+    }
   }
 
   async _triggerActorAchievements(quest, actor) {
@@ -426,6 +525,7 @@ export class AchievementStore {
     return this.runQuestAction(async () => {
       if (!this.isGM() || !event.id || !actorCanContribute(actor, event.userId, gmId)) return;
       const changed = [];
+      const failedQuests = new Map(); // missões que a rolagem falhou (onFail "failQuest") → status anterior
       for (const quest of this.state.quests) {
         if (quest.status !== 'active') continue;
         const members = this._questMembers(quest);
@@ -433,21 +533,32 @@ export class AchievementStore {
         if (quest.perActor) {
           for (const objective of quest.requirements ?? []) {
             const view = actorQuestView(quest, actor.id).requirements.find((entry) => entry.id === objective.id);
+            const outcome = rollOutcome(objective, event, systemId, quest.id);
             if (groupModes.has(objective.mode) || view.rollIds?.includes(event.id)
               || !objectiveAvailableInScene(this.state.sceneQuests, stageId, quest.id, objective.id)
-              || !matchesQuestRoll(objective, event, systemId, quest.id)) continue;
-            await this._bumpActorObjective(quest, actor, objective, members,
-              (current) => ({ current: current.current + 1, rollIds: [...(current.rollIds ?? []), event.id] }));
+              || !outcome || (outcome === 'fail' && !failsOnRoll(objective))) continue;
+            const applied = await this._bumpActorObjective(quest, actor, objective, members, (current) => ({
+              current: outcome === 'success' ? current.current + 1 : current.current,
+              ...(outcome === 'fail' ? { failed: true } : {}),
+              rollIds: [...(current.rollIds ?? []), event.id]
+            }));
+            if (applied && outcome === 'fail' && objective.onFail === 'failQuest') {
+              await this._failQuestNow(quest);
+              break;
+            }
           }
           continue;
         }
         for (const objective of quest.requirements ?? []) {
           const progress = objectiveProgress(quest, objective, members);
+          const outcome = rollOutcome(objective, event, systemId, quest.id);
           if (progress.done || objective.rollIds?.includes(event.id)
             || !objectiveAvailableInScene(this.state.sceneQuests, stageId, quest.id, objective.id)
-            || !matchesQuestRoll(objective, event, systemId, quest.id)) continue;
+            || !outcome || (outcome === 'fail' && !failsOnRoll(objective))) continue;
           const previous = structuredClone(objective);
-          if (groupModes.has(objective.mode)) {
+          if (outcome === 'fail') {
+            objective.failed = true;
+          } else if (groupModes.has(objective.mode)) {
             if (progress.contributors.includes(actor.id)) continue;
             objective.contributors = [...progress.contributors, actor.id];
           } else {
@@ -455,23 +566,119 @@ export class AchievementStore {
           }
           objective.rollIds = [...(objective.rollIds ?? []), event.id];
           changed.push([quest, objective, previous]);
+          if (outcome === 'fail' && objective.onFail === 'failQuest') {
+            if (!failedQuests.has(quest)) failedQuests.set(quest, quest.status);
+            quest.status = 'failed';
+            break;
+          }
         }
       }
       if (!changed.length) return;
+      const previousReputation = this.state.reputation;
+      const previousProgress = this.state.repProgress;
+      for (const quest of failedQuests.keys()) this._applyQuestReputation(quest, this._rewardedIds(quest), 'failed');
       try {
         await this.saveState();
       } catch (error) {
         for (const [quest, objective, previous] of changed) {
           quest.requirements[quest.requirements.indexOf(objective)] = previous;
         }
+        for (const [quest, status] of failedQuests) quest.status = status;
+        this.state.reputation = previousReputation;
+        this.state.repProgress = previousProgress;
         throw error;
       }
-      for (const [quest, objective] of changed) await this._afterObjectiveChange(quest, objective.id);
+      for (const [quest, objective] of changed) {
+        if (!failedQuests.has(quest)) await this._afterObjectiveChange(quest, objective.id);
+      }
+      for (const quest of failedQuests.keys()) {
+        await this._advanceChain(quest, 'failed').catch((error) => console.error('[loom-achievement] Falha ao avançar a cadeia:', error));
+      }
     });
   }
 
+  /** Mestre marca a missão como falhada (botão "Falhar missão"); a cadeia segue pelo ramo de falha. */
+  failQuest(questId) {
+    return this.runQuestAction(async () => {
+      if (!this.isGM()) return false;
+      const quest = this.state.quests.find((entry) => entry.id === questId);
+      if (quest?.status !== 'active') return false;
+      await this._failQuestNow(quest);
+      return true;
+    });
+  }
+
+  async _failQuestNow(quest) {
+    const previousStatus = quest.status;
+    const previousReputation = this.state.reputation;
+    const previousProgress = this.state.repProgress;
+    quest.status = 'failed';
+    this._applyQuestReputation(quest, this._rewardedIds(quest), 'failed');
+    try {
+      await this.saveState();
+    } catch (error) {
+      quest.status = previousStatus;
+      this.state.reputation = previousReputation;
+      this.state.repProgress = previousProgress;
+      throw error;
+    }
+    await this._advanceChain(quest, 'failed').catch((error) => console.error('[loom-achievement] Falha ao avançar a cadeia:', error));
+  }
+
+  /** Editor: mudar o status para "falhada" pelo painel também segue a cadeia. */
+  advanceQuestChain(questId, outcome) {
+    return this.runQuestAction(async () => {
+      const quest = this.state.quests.find((entry) => entry.id === questId);
+      return quest ? this._advanceChain(quest, outcome) : null;
+    });
+  }
+
+  /**
+   * Etapa seguinte da cadeia (só o mestre). Só avança etapa oculta ou disponível, para não reabrir nada.
+   * auto: ativa já, com quem aceitou a anterior; offer: disponível, e quem aceitou a anterior recebe a janela
+   * (onQuestAdvanced); npc: disponível, com "!" no NPC dela. Salva com rollback; quem chama decide o erro.
+   */
+  async _advanceChain(quest, outcome) {
+    if (!this.isGM()) return null;
+    const index = this.state.quests.findIndex((entry) => entry.id === nextStepId(quest, outcome, this.state.arcs));
+    const next = this.state.quests[index];
+    if (!next || next.id === quest.id || !['hidden', 'available'].includes(next.status)) return null;
+    // Arco "só agrupar" não tem sequência; só o desvio por falha (nextStepId) chega aqui, e se comporta como oferta.
+    const arcMode = arcOf(this.state.arcs, quest.id)?.nextMode;
+    const mode = !arcMode || arcMode === 'group' ? 'offer' : arcMode;
+    const previous = structuredClone(next);
+    const actorIds = acceptedActorIds(quest);
+    if (mode === 'auto') {
+      Object.assign(next, {
+        status: 'active',
+        acceptedBy: structuredClone(quest.acceptedBy ?? []),
+        actorIds: [...(quest.actorIds ?? [])],
+        actorStates: {}
+      });
+      if (quest.isParty) next.isParty = true;
+      if (quest.groupActorId) next.groupActorId = quest.groupActorId;
+    } else {
+      Object.assign(next, { status: 'available', offerId: uid('offer'), acceptedBy: [], actorStates: {} });
+    }
+    resetQuestProgress(next);
+    try {
+      await this.saveState();
+    } catch (error) {
+      this.state.quests[index] = previous;
+      throw error;
+    }
+    if (mode === 'auto') {
+      await this._deliverStartItems(next, acceptedActorIds(next))
+        .catch((error) => console.error('[loom-achievement] Falha ao entregar itens iniciais:', error));
+    }
+    if (mode === 'offer') {
+      Promise.resolve(this.onQuestAdvanced?.(next, { actorIds })).catch((error) => console.error('[loom-achievement] Falha ao enviar a nova etapa:', error));
+    }
+    return next;
+  }
+
   async _afterObjectiveChange(quest, objectiveId) {
-    const objectives = quest.requirements ?? [];
+    const objectives = requiredObjectives(quest);
     const members = this._questMembers(quest);
     if (quest.status === 'active' && quest.autoComplete && objectives.length
       && objectives.every((objective) => objectiveProgress(quest, objective, members).done)) {
@@ -592,6 +799,162 @@ export class AchievementStore {
     });
   }
 
+  /** Mestre: zera a reputação e o progresso de todos os personagens numa facção. */
+  resetFactionReputation(factionId) {
+    return this.runQuestAction(async () => {
+      if (!this.isGM() || !factionId) return;
+      const previousReputation = this.state.reputation;
+      const previousProgress = this.state.repProgress;
+      const drop = (byActor) => Object.fromEntries(Object.entries(byActor ?? {})
+        .map(([actorId, byFaction]) => [actorId, Object.fromEntries(Object.entries(byFaction).filter(([id]) => id !== factionId))]));
+      this.state.reputation = drop(previousReputation);
+      this.state.repProgress = drop(previousProgress);
+      try {
+        await this.saveState();
+      } catch (error) {
+        this.state.reputation = previousReputation;
+        this.state.repProgress = previousProgress;
+        throw error;
+      }
+    });
+  }
+
+  /** Mestre: lista de arcos (ordem = sequência). Missão em dois arcos vale o primeiro; apagada, sai do arco. */
+  saveArcs(arcs) {
+    return this.runQuestAction(async () => {
+      if (!this.isGM()) return;
+      const previous = this.state.arcs;
+      this.state.arcs = normalizeArcs(arcs, this.state.quests);
+      try {
+        await this.saveState();
+      } catch (error) {
+        this.state.arcs = previous;
+        throw error;
+      }
+    });
+  }
+
+  /** Mestre: tira a missão do arco atual e põe no `arcId` (null = sem arco), antes de `beforeQuestId` (ou no fim). */
+  moveQuestToArc(questId, arcId = null, beforeQuestId = null) {
+    return this.runQuestAction(async () => {
+      if (!this.isGM() || !this.state.quests.some((quest) => quest.id === questId)) return;
+      const previous = this.state.arcs;
+      this.state.arcs = normalizeArcs(moveQuestInArcs(previous, questId, arcId, beforeQuestId), this.state.quests);
+      try {
+        await this.saveState();
+      } catch (error) {
+        this.state.arcs = previous;
+        throw error;
+      }
+    });
+  }
+
+  /** Mestre: lista de facções. Facção apagada sai da reputação de todos os personagens. */
+  saveFactions(factions) {
+    return this.runQuestAction(async () => {
+      if (!this.isGM()) return;
+      const previousFactions = this.state.factions;
+      const previousReputation = this.state.reputation;
+      const previousProgress = this.state.repProgress;
+      this.state.factions = normalizeFactions(factions);
+      this.state.reputation = pruneReputation(previousReputation, this.state.factions);
+      const kept = new Set(this.state.factions.filter((faction) => faction.pointsPerLevel).map((faction) => faction.id));
+      this.state.repProgress = Object.fromEntries(Object.entries(previousProgress ?? {})
+        .map(([actorId, byFaction]) => [actorId, Object.fromEntries(Object.entries(byFaction).filter(([id]) => kept.has(id)))]));
+      try {
+        await this.saveState();
+      } catch (error) {
+        this.state.factions = previousFactions;
+        this.state.reputation = previousReputation;
+        this.state.repProgress = previousProgress;
+        throw error;
+      }
+    });
+  }
+
+  /** Mestre ajusta na mão a reputação de um personagem: `values` = { factionId: número }. */
+  setReputation(actorId, values) {
+    return this.runQuestAction(async () => {
+      if (!this.isGM() || !actorId) return;
+      const previousReputation = this.state.reputation;
+      const previousProgress = this.state.repProgress;
+      const factionIds = new Set(this.state.factions.map((faction) => faction.id));
+      const clean = Object.fromEntries(Object.entries(values ?? {}).filter(([factionId]) => factionIds.has(factionId)));
+      this.state.reputation = setReputationValues(previousReputation, actorId, clean, this.state.factions);
+      try {
+        await this.saveState();
+      } catch (error) {
+        this.state.reputation = previousReputation;
+        this.state.repProgress = previousProgress;
+        throw error;
+      }
+    });
+  }
+
+  /**
+   * Escolha de recompensa (pedido do jogador pelo chat, `{ questId, actorId, index }`). Entrega o item escolhido a
+   * esse personagem (recibo "choice", sem duplicar) e só então o tira da lista de pendentes.
+   */
+  chooseReward(request) {
+    return this.runQuestAction(async () => {
+      if (!this.isGM()) return false;
+      const quest = this.state.quests.find((entry) => entry.id === request.questId);
+      const choice = quest?.rewardChoices?.[request.index];
+      if (!choice || !quest.rewardChoicePending?.includes(request.actorId)) return false;
+      await this._withItemGrantLock(quest, `:choice:${request.actorId}`, (saveReceipt) =>
+        deliverRewardChoice(this.api, quest, choice, request.actorId, this.state.itemGrants, saveReceipt));
+      const previousPending = quest.rewardChoicePending;
+      quest.rewardChoicePending = previousPending.filter((id) => id !== request.actorId);
+      try {
+        await this.saveState();
+      } catch (error) {
+        quest.rewardChoicePending = previousPending;
+        throw error;
+      }
+      return true;
+    });
+  }
+
+  /**
+   * Tira um personagem da missão (pedido do jogador pelo chat, ou o mestre). Se ninguém mais aceitou e a missão não é
+   * de grupo fixo, ela volta a Disponível, com progresso zerado. Devolve 'reset', 'left' ou null (nada a fazer).
+   * Os itens iniciais da ficha saem na tela, depois (ver client.js).
+   */
+  abandonQuest(questId, actorId) {
+    return this.runQuestAction(async () => {
+      if (!this.isGM()) return null;
+      const quest = this.state.quests.find((entry) => entry.id === questId);
+      if (quest?.status !== 'active' || !(quest.acceptedBy ?? []).some((entry) => entry.actorId === actorId)) return null;
+      const previous = structuredClone(quest);
+      const previousGrants = this.state.itemGrants;
+      const previousUnlocked = { ...this.state.unlocked };
+      quest.acceptedBy = quest.acceptedBy.filter((entry) => entry.actorId !== actorId);
+      if (quest.actorStates) delete quest.actorStates[actorId];
+      const reset = acceptedActorIds(quest).length === 0 && !(quest.isParty || quest.groupActorId);
+      if (reset) {
+        quest.status = 'available';
+        quest.acceptedBy = [];
+        quest.actorStates = {};
+        quest.offerId = uid('offer');
+        resetQuestProgress(quest);
+        this.relockAutoAchievements(quest);
+        this.state.itemGrants = clearStartItemGrants(this.state.itemGrants, quest.id);
+      } else {
+        this.state.itemGrants = this.state.itemGrants.filter((grant) => !isStartGrantFor(grant, quest.id, actorId));
+      }
+      try {
+        await this.saveState();
+      } catch (error) {
+        const idx = this.state.quests.indexOf(quest);
+        if (idx >= 0) this.state.quests[idx] = previous;
+        this.state.itemGrants = previousGrants;
+        this.state.unlocked = previousUnlocked;
+        throw error;
+      }
+      return reset ? 'reset' : 'left';
+    });
+  }
+
   _withItemGrantLock(quest, lockSuffix, deliver) {
     const saveReceipt = async (grant) => {
       this.state.itemGrants.push(grant);
@@ -629,22 +992,32 @@ export class AchievementStore {
     if (quest.status !== 'completed') {
       const previousStatus = quest.status;
       const previousObjectives = structuredClone(quest.requirements);
+      const previousPending = quest.rewardChoicePending;
+      const previousReputation = this.state.reputation;
+      const previousProgress = this.state.repProgress;
       quest.status = 'completed';
-      for (const objective of quest.requirements ?? []) {
+      // Bônus (optional) não é forçado a ficar feito.
+      for (const objective of requiredObjectives(quest)) {
         if (!objectiveProgress(quest, objective, members).done) {
           if (groupModes.has(objective.mode)) objective.manualComplete = true;
           else objective.current = objectiveProgress(quest, objective, members).target;
         }
       }
+      if (quest.rewardChoices?.length) quest.rewardChoicePending = this._rewardedIds(quest);
+      this._applyQuestReputation(quest, this._rewardedIds(quest), 'completed');
       try {
         await this.saveState();
       } catch (error) {
         quest.status = previousStatus;
         quest.requirements = previousObjectives;
+        quest.rewardChoicePending = previousPending;
+        this.state.reputation = previousReputation;
+        this.state.repProgress = previousProgress;
         throw error;
       }
       // Ex.: consumir os itens de missão entregues. Falha aqui não desfaz a conclusão.
       Promise.resolve(this.onQuestCompleted?.(quest)).catch((error) => console.error('[loom-achievement] Falha após concluir missão:', error));
+      await this._advanceChain(quest, 'completed').catch((error) => console.error('[loom-achievement] Falha ao avançar a cadeia:', error));
     }
     await this.checkAutoTriggersForQuest(quest);
     return this._withItemGrantLock(quest, '', (saveReceipt) =>
@@ -691,7 +1064,7 @@ export class AchievementStore {
       const matchReq =
         link.type === 'requirement' &&
         (!changedReqId || link.reqId === changedReqId) &&
-        quest.requirements.some((r) => r.id === link.reqId && objectiveProgress(quest, r, members).done);
+        quest.requirements.some((r) => r.id === link.reqId && !r.failed && objectiveProgress(quest, r, members).done);
 
       const matchQuest = link.type === 'quest' && linkMet(this._questLookup(quest), link, partyCtx);
 
@@ -745,6 +1118,7 @@ export class AchievementStore {
       if (!msg?.kind) return;
       if (msg.kind === 'state' && msg.data?.state) {
         this.state = normalizeState(msg.data.state);
+        this._savedReputation = structuredClone(this.state.reputation);
         this.onStateChange?.(this.state);
         for (const event of this.state.bannerEvents) this._handleIncomingTrigger(event);
       } else if (msg.kind === 'trigger' && msg.data?.id) {
@@ -763,6 +1137,7 @@ export class AchievementStore {
       const newer = this.isGM() ? remoteState.revision > this.state.revision : remoteState.revision !== this.state.revision;
       if (newer) {
         this.state = remoteState;
+        this._savedReputation = structuredClone(this.state.reputation);
         this.onStateChange?.(this.state);
       }
       for (const event of remoteState.bannerEvents) this._handleIncomingTrigger(event);

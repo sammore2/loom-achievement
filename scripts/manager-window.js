@@ -1,6 +1,6 @@
 import { t } from './i18n.js';
 import { BaseWindow, showConfirm, showToast, windowManager } from '/_loom/sdk/index.js';
-import { buildBannerElement, escapeHtml } from './banner.js';
+import { buildBannerElement, escapeHtml, renderIconHtml } from './banner.js';
 import { clearStartItemGrants, uid } from './store.js';
 import {
   achievementQuestIds,
@@ -13,6 +13,9 @@ import {
 } from './recipients.js';
 import { actorCandidates, chipFieldHtml, chipValue, handleChipClick, handleChipInput } from './chip-field.js';
 import { isQuestItem, questItemKey } from './quest-items.js';
+import { clampReputation, factionRange, isDotScale, readLinkedValue } from './quest-reputation.js';
+import { arcOf, chainOf } from './quest-chain.js';
+import { reputationMeterHtml, reputationProgressHtml, tierHtml } from './sheet-tab.js';
 import { droppedRewardReference, hasPendingQuestItems, resolveRewardItem, rewardRecipients } from './quest-rewards.js';
 import {
   groupModes, itemModes, OBJECTIVE_MODES, objectiveProgress, resetQuestProgress, rollModes, wholeGroupModes
@@ -40,6 +43,7 @@ const MANAGER_TABS = [
   ['quests', 'Manager.Tab.quests', 'scroll'],
   ['achievements', 'Manager.Tab.achievements', 'trophy'],
   ['themes', 'Manager.Tab.themes', 'palette'],
+  ['factions', 'Manager.Tab.factions', 'flag'],
   ['appearance', 'Manager.Tab.appearance', 'paintbrush']
 ];
 
@@ -110,7 +114,6 @@ function createDefaultQuest() {
     title: t('Live.NewQuest'),
     category: 'main',
     status: 'active',
-    folder: '',
     autoComplete: true,
     showWhenCompleted: false,
     description: '',
@@ -159,6 +162,14 @@ export async function openItemEditor(kind, itemId) {
   return win;
 }
 
+/** Prévia do ícone da facção enquanto o mestre digita (ainda sem salvar). */
+function paintFactionPreview(row) {
+  const preview = row?.querySelector('.la-fac-preview');
+  if (!preview) return;
+  preview.innerHTML = renderIconHtml(row.querySelector('[data-fac-field="icon"]').value.trim() || 'fa-solid fa-flag');
+  preview.style.color = row.querySelector('[data-fac-field="color"]').value;
+}
+
 async function pickMedia(type) {
   const Picker = globalThis.Loom?.applications?.apps?.FilePicker?.implementation;
   if (!Picker) {
@@ -178,6 +189,8 @@ function selectOptions(entries, selected) {
   return entries.map(([id, label]) => `<option value="${escapeHtml(id)}" ${values.includes(id) ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('');
 }
 
+const QUEST_CHAIN_FIELDS = new Set(['nextOnFailQuestId', 'prereqQuestIds']);
+
 class BaseManagerWindow extends BaseWindow {
   _partyCtx(state = this.ctx.store?.state) {
     return {
@@ -190,8 +203,16 @@ class BaseManagerWindow extends BaseWindow {
 
   _chipCandidates(target) {
     const field = target?.closest?.('[data-chip-field]')?.dataset.chipField;
+    if (QUEST_CHAIN_FIELDS.has(field)) return this._questCandidates();
     const excludeType = field === 'rewardActorIds' ? '' : (this.ctx.store?.state.groupActorType || '');
     return actorCandidates(this.ctx.getActors?.() ?? [], { excludeType });
+  }
+
+  /** Outras missões para os campos de sequência (a própria fica de fora). */
+  _questCandidates() {
+    return (this.ctx.store?.state.quests ?? [])
+      .filter((quest) => quest.id !== this.selectedQuestId)
+      .map((quest) => ({ id: quest.id, label: quest.title, hint: '', online: false }));
   }
 
   // Só o botão de fechar: o menu ⋮ e o minimizar não servem nesta janela.
@@ -204,8 +225,8 @@ class BaseManagerWindow extends BaseWindow {
     if (this.element) {
       this.element.dataset.laTheme = 'gothic';
       const close = this.element.querySelector('.loom-window-close');
-      close?.setAttribute('aria-label', t('Manager.Close'));
-      close?.setAttribute('title', t('Manager.Close'));
+      close?.setAttribute('aria-label', t('Reputation.Close'));
+      close?.setAttribute('title', t('Reputation.Close'));
     }
     this._renderContent();
   }
@@ -310,7 +331,6 @@ export class AchievementManagerWindow extends BaseManagerWindow {
     this.liveFilter = 'all';
     this.questSearch = '';
     this.questStatusFilter = 'all';
-    this.questFolderFilter = 'all';
     this.achSearch = '';
     this.achTriggerFilter = 'all';
     this.achFolderFilter = 'all';
@@ -374,7 +394,196 @@ export class AchievementManagerWindow extends BaseManagerWindow {
     if (this.activeTab === 'quests') return this._renderQuestsTab(state);
     if (this.activeTab === 'achievements') return this._renderAchievementsTab(state);
     if (this.activeTab === 'appearance') return this._renderAppearanceTab(state);
+    if (this.activeTab === 'factions') return this._renderFactionsTab(state);
     return this._renderThemesTab(state);
+  }
+
+  /** Aba "Facções": lista à esquerda; a facção escolhida abre a sua ficha à direita. Reputação por personagem embaixo. */
+  _renderFactionsTab(state) {
+    const factions = state.factions ?? [];
+    const actors = (this.ctx.getActors?.() ?? []).filter((actor) => actor?.id && (!state.groupActorType || actor.type !== state.groupActorType));
+    const selected = factions.find((faction) => faction.id === this.factionId) ?? factions[0] ?? null;
+    this.factionId = selected?.id ?? null;
+    const list = factions.map((faction) => {
+      const { min, max } = factionRange(faction);
+      return `
+        <button type="button" class="la-fac-item${faction.id === selected?.id ? ' is-active' : ''}" data-fac-select="${escapeHtml(faction.id)}">
+          <span class="la-fac-preview" style="color:${escapeHtml(faction.color || '#8a6d3b')}" aria-hidden="true">${renderIconHtml(faction.icon || 'fa-solid fa-flag')}</span>
+          <span class="la-fac-item-text"><strong>${escapeHtml(faction.name || t('Factions.NewName'))}</strong>
+            <small>${min}–${max}${faction.link?.itemName ? ` · <i class="fa-solid fa-link" aria-hidden="true"></i> ${escapeHtml(faction.link.itemName)}` : ''}</small></span>
+        </button>`;
+    }).join('');
+    return `
+      <div class="la-factions">
+        <div class="la-fac-layout">
+          <aside class="la-fac-list">
+            <button type="button" class="la-btn is-sm" data-fac-action="add">+ ${t('Factions.Add')}</button>
+            ${list || `<p class="la-editor-empty">${t('Factions.Empty')}</p>`}
+          </aside>
+          ${selected ? this._renderFactionSheet(selected) : `<p class="la-check-note">${t('Factions.Hint')}</p>`}
+        </div>
+        ${factions.length ? this._renderReputationEditor(state, factions, actors) : ''}
+      </div>`;
+  }
+
+  /** Ficha da facção: nome, ícone, cor, escala e o item da ficha do personagem (arrastado do compêndio ou de uma ficha). */
+  _renderFactionSheet(faction) {
+    const { min, max } = factionRange(faction);
+    return `
+      <section class="la-fac-sheet" data-fac-row data-fac-id="${escapeHtml(faction.id)}">
+        <div class="la-fac-sheet-head">
+          <span class="la-fac-preview is-big" style="color:${escapeHtml(faction.color || '#8a6d3b')}" aria-hidden="true">${renderIconHtml(faction.icon || 'fa-solid fa-flag')}</span>
+          <input class="la-input" data-fac-field="name" value="${escapeHtml(faction.name)}" placeholder="${escapeHtml(t('Factions.Name'))}" aria-label="${escapeHtml(t('Factions.Name'))}" />
+        </div>
+        <div class="la-fac-sheet-grid">
+          <label class="la-field">${t('Factions.Icon')}
+            <div class="la-fac-icon">
+              <input class="la-input" data-fac-field="icon" value="${escapeHtml(faction.icon)}" />
+              <button type="button" class="la-btn is-sm" data-fac-pick title="${escapeHtml(t('Manager.PickImage'))}" aria-label="${escapeHtml(t('Manager.PickImage'))}"><i class="fa-solid fa-image" aria-hidden="true"></i></button>
+            </div>
+          </label>
+          <label class="la-field">${t('Factions.Color')}
+            <input type="color" data-fac-field="color" value="${escapeHtml(faction.color || '#8a6d3b')}" />
+          </label>
+          <div class="la-field">${t('Factions.Scale')}
+            <div class="la-fac-range" title="${escapeHtml(t('Factions.RangeHint'))}">
+              <input class="la-input" type="number" data-fac-field="min" value="${min}" aria-label="${escapeHtml(t('Factions.Min'))}" />
+              <span aria-hidden="true">–</span>
+              <input class="la-input" type="number" data-fac-field="max" value="${max}" aria-label="${escapeHtml(t('Factions.Max'))}" />
+            </div>
+          </div>
+        </div>
+        <label class="la-field">${t('Factions.PointsPerLevel')}
+          <input class="la-input" type="number" min="0" data-fac-field="pointsPerLevel" value="${faction.pointsPerLevel || ''}" placeholder="${escapeHtml(t('Factions.PointsPerLevelOff'))}" />
+          <small class="la-check-note">${t('Factions.PointsPerLevelHint')}</small>
+        </label>
+        <div class="la-fac-sheet-grid is-two">
+          ${this._factionLinkHtml(faction, 'link', t('Factions.LinkItem'))}
+          ${this._factionNegativesHtml(faction)}
+        </div>
+        <small class="la-check-note">${t('Factions.LinkHint')}</small>
+        <div class="la-input-row" style="justify-content:space-between;">
+          <div class="la-input-row">
+            <button type="button" class="la-btn is-sm is-danger" data-fac-action="del" data-fac-id="${escapeHtml(faction.id)}">${t('Factions.Remove')}</button>
+            <button type="button" class="la-btn is-sm" data-fac-action="reset" data-fac-id="${escapeHtml(faction.id)}">${t('Factions.Reset')}</button>
+          </div>
+          <button type="button" class="la-btn is-sm is-primary" data-fac-action="save">${t('Manager.SaveChanges')}</button>
+        </div>
+      </section>`;
+  }
+
+  /** Item positivo da facção: etiqueta com × ou área para soltar. */
+  _factionLinkHtml(faction, key, label) {
+    const link = faction[key];
+    return `
+      <div class="la-field">${label}
+        ${link ? `
+          <div class="la-fac-link-chip">
+            <i class="fa-solid fa-link" aria-hidden="true"></i>
+            <strong>${escapeHtml(link.itemName)}</strong>${link.itemType ? `<small>${escapeHtml(link.itemType)}</small>` : ''}
+            <button type="button" class="la-btn is-sm" data-fac-unlink="${key}" aria-label="${escapeHtml(t('Factions.Unlink'))}" title="${escapeHtml(t('Factions.Unlink'))}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+          </div>` : `
+          <div class="la-reward-drop" data-fac-item-drop="${key}">
+            <i class="fa-solid fa-link" aria-hidden="true"></i> ${t('Factions.LinkDrop')}
+          </div>`}
+      </div>`;
+  }
+
+  /** Defeitos por nível (-1, -2...): uma etiqueta por nível, na ordem, e sempre a área para soltar o próximo. */
+  _factionNegativesHtml(faction) {
+    const chips = (faction.negatives ?? []).map((link, index) => `
+      <div class="la-fac-link-chip">
+        <span class="la-fac-tier">-${index + 1}</span>
+        <strong>${escapeHtml(link.itemName)}</strong>${link.itemType ? `<small>${escapeHtml(link.itemType)}</small>` : ''}
+        <button type="button" class="la-btn is-sm" data-fac-unlink="negatives:${index}" aria-label="${escapeHtml(t('Factions.Unlink'))}" title="${escapeHtml(t('Factions.Unlink'))}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+      </div>`).join('');
+    return `
+      <div class="la-field">${t('Factions.LinkNegative')}
+        <div class="la-fac-negatives">${chips}</div>
+        <div class="la-reward-drop" data-fac-item-drop="negatives">
+          <i class="fa-solid fa-plus" aria-hidden="true"></i> ${t('Factions.LinkNegativeDrop', { level: (faction.negatives?.length ?? 0) + 1 })}
+        </div>
+      </div>`;
+  }
+
+  /**
+   * Reputação na mão sem listar todo mundo: busca por nome; só o personagem escolhido aparece, e o × fecha.
+   */
+  _renderReputationEditor(state, factions, actors) {
+    const picked = actors.find((actor) => actor.id === this.repActorId);
+    const card = picked ? `
+      <div class="la-rep-card">
+        <div class="la-input-row" style="justify-content:space-between;">
+          <strong>${escapeHtml(picked.name)}</strong>
+          <button type="button" class="la-btn is-sm" data-rep-close aria-label="${escapeHtml(t('Reputation.Close'))}" title="${escapeHtml(t('Reputation.Close'))}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+        </div>
+        ${factions.map((faction) => {
+          const value = clampReputation(state.reputation?.[picked.id]?.[faction.id] ?? 0, faction);
+          const { min, max } = factionRange(faction);
+          return `
+            <div class="la-rep-edit-row">
+              <span class="la-fac-preview" style="color:${escapeHtml(faction.color || '#8a6d3b')}" aria-hidden="true">${renderIconHtml(faction.icon || 'fa-solid fa-flag')}</span>
+              <span>${escapeHtml(faction.name)}${tierHtml(faction, value)}</span>
+              <div>${reputationMeterHtml(value, faction)}${reputationProgressHtml(state, picked.id, faction)}</div>
+              <input class="la-input" type="number" min="${min}" max="${max}" step="${isDotScale(faction) ? 1 : 5}" data-rep-set data-rep-actor="${escapeHtml(picked.id)}" data-rep-faction="${escapeHtml(faction.id)}" value="${value}" aria-label="${escapeHtml(faction.name)}" />
+            </div>`;
+        }).join('')}
+      </div>` : '';
+    return `
+      <h3 class="la-ql-parchment-section">${t('Factions.Reputation')}</h3>
+      <div class="la-rep-picker">
+        <input class="la-input" type="search" data-rep-search autocomplete="off" placeholder="${escapeHtml(t('Recipients.SearchCharacter'))}" />
+        <div class="la-chip-results" data-rep-results></div>
+      </div>
+      ${card}`;
+  }
+
+  /** Grava a facção aberta (com o que foi digitado); as outras ficam como estão. `patch` muda campos sem passar pela tela (ex.: link). */
+  async _handleFactionAction(btn, body, patch = null) {
+    const store = this.ctx.store;
+    if (!store.isGM()) return;
+    const action = btn?.dataset.facAction ?? 'save';
+    const sheet = body.querySelector('[data-fac-row]');
+    const field = (name) => sheet?.querySelector(`[data-fac-field="${name}"]`)?.value;
+    let factions = (store.state.factions ?? []).map((faction) => faction.id !== sheet?.dataset.facId ? faction : {
+      ...faction,
+      name: field('name').trim(),
+      icon: field('icon').trim(),
+      color: field('color'),
+      min: Number(field('min')),
+      max: Number(field('max')),
+      pointsPerLevel: Number(field('pointsPerLevel')) || 0,
+      ...(patch ?? {})
+    });
+    if (action === 'add') {
+      const created = { id: uid('fac'), name: t('Factions.NewName'), icon: 'fa-solid fa-flag', color: '#8a6d3b', min: -100, max: 100 };
+      factions = [...factions, created];
+      this.factionId = created.id;
+    }
+    if (action === 'reset') {
+      if (await showConfirm(t('Factions.Reset'), t('Factions.ResetConfirm'))) await store.resetFactionReputation(btn.dataset.facId);
+      return;
+    }
+    if (action === 'del') {
+      if (!await showConfirm(t('Factions.Remove'), t('Factions.RemoveConfirm'))) return;
+      factions = factions.filter((faction) => faction.id !== btn.dataset.facId);
+      this.factionId = null;
+    }
+    await store.saveFactions(factions);
+    if (action === 'save' && !patch) showToast(t('QuestEditor.Saved'), 'success');
+  }
+
+  /**
+   * Item solto na ficha da facção vira o modelo daquele lado (`key`): o addon cria a cópia "Nome (Facção)" na ficha de
+   * quem ganha reputação. Precisa de um campo numérico, onde o nível é escrito.
+   */
+  async _linkDroppedItem(body, reference, key) {
+    const item = await resolveRewardItem(this.ctx.store.api, reference);
+    if (!readLinkedValue(item, { itemName: item.name })) throw new Error(t('Factions.LinkNoValue', { name: item.name }));
+    const itemType = String(item.type || '').split('.').pop();
+    const link = { itemName: item.name, itemType, field: '', source: reference };
+    const current = (this.ctx.store.state.factions ?? []).find((faction) => faction.id === this.factionId);
+    await this._handleFactionAction(null, body, key === 'negatives' ? { negatives: [...(current?.negatives ?? []), link] } : { [key]: link });
   }
 
   _renderAppearanceTab(state) {
@@ -598,8 +807,6 @@ export class AchievementManagerWindow extends BaseManagerWindow {
       ...(groupActorType ? [groupActorType] : [])
     ])];
 
-    const { folders, hasUngrouped } = folderNames(state.quests);
-    this.questFolderFilter = normalizeFolderFilter(this.questFolderFilter, folders, hasUngrouped);
     const statuses = ['available', 'active', 'hidden', 'completed', 'failed'];
 
     return `
@@ -620,9 +827,7 @@ export class AchievementManagerWindow extends BaseManagerWindow {
             <option value="all" ${this.questStatusFilter === 'all' ? 'selected' : ''}>${t('Catalog.AllStatuses')}</option>
             ${statuses.map((st) => `<option value="${st}" ${this.questStatusFilter === st ? 'selected' : ''}>${escapeHtml(t(`Status.${st}`))}</option>`).join('')}
           </select>
-          <select class="la-select" data-catalog-folder="quests">
-            ${renderFolderOptions(folders, hasUngrouped, this.questFolderFilter)}
-          </select>
+          <button type="button" class="la-btn is-sm" data-arc-action="new"><i class="fa-solid fa-diagram-project" aria-hidden="true"></i> ${t('Arcs.New')}</button>
           <button type="button" class="la-btn is-primary" data-q-action="new"><i class="fa-solid fa-plus" aria-hidden="true"></i> ${t('Live.NewQuest')}</button>
         </div>
         <div class="la-catalog-body">${this._renderQuestsCatalog(state)}</div>
@@ -630,23 +835,32 @@ export class AchievementManagerWindow extends BaseManagerWindow {
     `;
   }
 
+  /** Grava a lista de arcos; erro vira aviso (o store já desfaz). */
+  async _commitArcs(arcs) {
+    try {
+      await this.ctx.store.saveArcs(arcs);
+    } catch (error) {
+      showToast(error.message || t('Manager.Msg.QuestSaveFailed'), 'error');
+    }
+  }
+
+  /**
+   * Catálogo de missões agrupado pelo arco: um bloco por arco (na ordem do arco) e, por último, "Sem arco".
+   * Filtro de status/busca esconde os cartões que não batem e os blocos que ficam vazios.
+   */
   _renderQuestsCatalog(state) {
     const partyCtx = this._partyCtx(state);
     const term = foldText(this.questSearch.trim());
-    const filtered = state.quests.filter((q) => {
+    const filtering = this.questStatusFilter !== 'all' || Boolean(term);
+    const shown = new Set(state.quests.filter((q) => {
       if (this.questStatusFilter !== 'all' && (q.status || 'active') !== this.questStatusFilter) return false;
-      if (!matchesFolder(q, this.questFolderFilter)) return false;
       if (!term) return true;
-      return foldText(q.title).includes(term)
-        || foldText(q.description).includes(term)
-        || foldText(q.folder).includes(term);
-    });
+      return foldText(q.title).includes(term) || foldText(q.description).includes(term);
+    }).map((q) => q.id));
+    if (!state.quests.length) return `<p class="la-editor-empty">${t('Catalog.Empty')}</p>`;
 
-    return renderGroupedCatalog(state.quests, filtered, {
-      prefix: 'q',
-      gridClass: 'la-quest-grid',
-      collapsedFolders: this.collapsedFolders,
-      renderCard: (q) => {
+    const byId = new Map(state.quests.map((q) => [q.id, q]));
+    const renderCard = (q) => {
         const icon = (q.icon || '').trim();
         const isImg = /\.(png|jpe?g|webp|gif|svg)$/i.test(icon) || icon.includes('/');
         const iconHtml = isImg
@@ -689,8 +903,40 @@ export class AchievementManagerWindow extends BaseManagerWindow {
             </div>
           </button>
         `;
-      }
+    };
+    const arcs = state.arcs ?? [];
+    const inArc = new Set(arcs.flatMap((arc) => arc.questIds));
+    const cardsOf = (ids) => ids.map((id) => byId.get(id)).filter((q) => q && shown.has(q.id));
+    const modes = [
+      ['offer', t('QuestEditor.NextModeOffer')], ['auto', t('QuestEditor.NextModeAuto')],
+      ['npc', t('QuestEditor.NextModeNpc')], ['group', t('QuestEditor.NextModeGroup')]
+    ];
+    // `arc` null = "Sem arco". data-arc-group é onde a missão cai ao ser solta; o cabeçalho só existe nos arcos.
+    const block = (arc, quests) => {
+      const key = `arc:${arc?.id ?? ''}`;
+      const open = this.collapsedFolders.has(key) ? '' : 'open';
+      const head = arc ? `
+          <div class="la-arc-head" data-arc-id="${escapeHtml(arc.id)}">
+            <input class="la-input" data-arc-field="title" value="${escapeHtml(arc.title)}" placeholder="${escapeHtml(t('Arcs.TitlePlaceholder'))}" aria-label="${escapeHtml(t('Arcs.Title'))}" />
+            <select class="la-select" data-arc-field="nextMode" aria-label="${escapeHtml(t('Arcs.Mode'))}">${selectOptions(modes, arc.nextMode)}</select>
+            <small>${arc.questIds.length}</small>
+            <button type="button" class="la-btn is-sm is-danger" data-arc-action="delete" data-arc-id="${escapeHtml(arc.id)}">${t('Arcs.Delete')}</button>
+          </div>` : '';
+      return `
+        <details class="la-folder-group la-arc-group" data-folder-key="${escapeHtml(key)}" data-arc-group="${escapeHtml(arc?.id ?? '')}" ${open}>
+          <summary><span>${escapeHtml(arc ? (arc.title || t('Arcs.NewTitle')) : t('Arcs.NoArc'))}</span><small>${quests.length}</small></summary>
+          ${head}
+          <div class="la-quest-grid">${quests.map(renderCard).join('')}</div>
+          ${quests.length || !arc ? '' : `<p class="la-check-note la-arc-empty">${t('Arcs.Empty')}</p>`}
+        </details>`;
+    };
+    const blocks = arcs.map((arc) => {
+      const quests = cardsOf(arc.questIds);
+      return filtering && !quests.length ? '' : block(arc, quests);
     });
+    const loose = cardsOf(state.quests.filter((q) => !inArc.has(q.id)).map((q) => q.id));
+    if (!filtering || loose.length) blocks.push(block(null, loose));
+    return blocks.join('') || `<p class="la-editor-empty">${t('Catalog.Empty')}</p>`;
   }
 
   _renderAchievementsTab(state) {
@@ -864,8 +1110,10 @@ export class AchievementManagerWindow extends BaseManagerWindow {
     const store = this.ctx.store;
     const state = store.state;
 
-    // Arrastar um card de missão sobre outro muda a ordem em que as missões aparecem (tracker, diário, catálogo).
+    // Arrastar um card de missão: solto sobre outro card, entra no arco dele, antes dele; solto no bloco de um arco,
+    // vai para o fim. Solto em "Sem arco", sai do arco (e a ordem entre as soltas usa reorderQuest).
     const orderCard = (target) => target?.closest?.('[data-quest-order]');
+    const arcZone = (target) => target?.closest?.('[data-arc-group]');
     body.ondragstart = (ev) => {
       const card = orderCard(ev.target);
       if (!card || !store.isGM()) return;
@@ -875,24 +1123,58 @@ export class AchievementManagerWindow extends BaseManagerWindow {
       card.classList.add('is-dragging');
     };
     body.ondragover = (ev) => {
+      const facDrop = ev.target.closest?.('[data-fac-item-drop]');
+      if (facDrop) {
+        ev.preventDefault();
+        if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'copy';
+        facDrop.classList.add('is-drag-over');
+        return;
+      }
+      if (!this.draggingQuestId) return;
       const card = orderCard(ev.target);
-      if (!card || !this.draggingQuestId) return;
+      const zone = card ? null : arcZone(ev.target);
+      if (!card && !zone) return;
       ev.preventDefault();
-      body.querySelectorAll('.is-drop-before').forEach((el) => el !== card && el.classList.remove('is-drop-before'));
-      card.classList.add('is-drop-before');
+      body.querySelectorAll('.is-drop-before, .is-drag-over').forEach((el) => {
+        if (el !== card && el !== zone) el.classList.remove('is-drop-before', 'is-drag-over');
+      });
+      if (card) card.classList.add('is-drop-before');
+      else zone.classList.add('is-drag-over');
     };
     body.ondragend = () => {
       this.draggingQuestId = null;
-      body.querySelectorAll('.is-dragging, .is-drop-before').forEach((el) => el.classList.remove('is-dragging', 'is-drop-before'));
+      body.querySelectorAll('.is-dragging, .is-drop-before, .is-drag-over').forEach((el) => el.classList.remove('is-dragging', 'is-drop-before', 'is-drag-over'));
     };
     body.ondrop = async (ev) => {
-      const card = orderCard(ev.target);
+      const facDrop = ev.target.closest?.('[data-fac-item-drop]');
+      if (facDrop) {
+        ev.preventDefault();
+        facDrop.classList.remove('is-drag-over');
+        if (!store.isGM()) return;
+        const reference = droppedRewardReference(ev.dataTransfer);
+        if (!reference) return showToast(t('Manager.Msg.DropItem'), 'warning');
+        try {
+          await this._linkDroppedItem(body, reference, facDrop.dataset.facItemDrop || 'link');
+        } catch (error) {
+          showToast(error.message || t('Manager.Msg.DropFailed'), 'error');
+        }
+        return;
+      }
       const id = this.draggingQuestId;
+      const card = orderCard(ev.target);
+      const zone = card ? card.closest('[data-arc-group]') : arcZone(ev.target);
       body.ondragend();
-      if (!card || !id) return;
+      if (!id || !(card || zone)) return;
       ev.preventDefault();
+      const arcId = zone?.dataset.arcGroup || null;
+      const beforeId = card?.dataset.questOrder ?? null;
+      if (beforeId === id) return;
       try {
-        await store.reorderQuest(id, card.dataset.questOrder);
+        if (arcId) await store.moveQuestToArc(id, arcId, beforeId);
+        else {
+          if (arcOf(store.state.arcs, id)) await store.moveQuestToArc(id, null);
+          if (beforeId) await store.reorderQuest(id, beforeId);
+        }
       } catch (error) {
         showToast(error.message || String(error), 'error');
       }
@@ -900,7 +1182,66 @@ export class AchievementManagerWindow extends BaseManagerWindow {
       rerenderManager();
     };
 
+
     body.onclick = async (ev) => {
+      // Arcos: novo, e apagar (só o agrupamento; as missões vão para "Sem arco"). Título e modo gravam no change.
+      const arcAction = ev.target.closest('[data-arc-action]');
+      if (arcAction && store.isGM()) {
+        const arcs = store.state.arcs;
+        const next = arcAction.dataset.arcAction === 'new'
+          ? [...arcs, { id: uid('arc'), title: t('Arcs.NewTitle'), questIds: [], nextMode: 'group' }]
+          : arcs.filter((arc) => arc.id !== arcAction.dataset.arcId);
+        await this._commitArcs(next);
+        return;
+      }
+      const facSelect = ev.target.closest('[data-fac-select]');
+      if (facSelect) {
+        this.factionId = facSelect.dataset.facSelect;
+        this._renderContent();
+        return;
+      }
+      const unlink = ev.target.closest('[data-fac-unlink]');
+      if (unlink) {
+        try {
+          const [key, index] = unlink.dataset.facUnlink.split(':');
+          const current = (store.state.factions ?? []).find((faction) => faction.id === this.factionId);
+          await this._handleFactionAction(null, body, index === undefined ? { [key]: null }
+            : { negatives: (current?.negatives ?? []).filter((_, i) => i !== Number(index)) });
+        } catch (error) {
+          showToast(error.message || t('Manager.Msg.QuestSaveFailed'), 'error');
+        }
+        return;
+      }
+      const facPick = ev.target.closest('[data-fac-pick]');
+      if (facPick && store.isGM()) {
+        const row = facPick.closest('[data-fac-row]');
+        const asset = await pickMedia('image');
+        if (asset && row?.isConnected) {
+          row.querySelector('[data-fac-field="icon"]').value = asset;
+          paintFactionPreview(row);
+        }
+        return;
+      }
+      if (ev.target.closest('[data-rep-close]')) {
+        this.repActorId = null;
+        this._renderContent();
+        return;
+      }
+      const repPick = ev.target.closest('[data-rep-pick]');
+      if (repPick) {
+        this.repActorId = repPick.dataset.repPick;
+        this._renderContent();
+        return;
+      }
+      const facBtn = ev.target.closest('[data-fac-action]');
+      if (facBtn) {
+        try {
+          await this._handleFactionAction(facBtn, body);
+        } catch (error) {
+          showToast(error.message || t('Manager.Msg.QuestSaveFailed'), 'error');
+        }
+        return;
+      }
       if (ev.target.closest('[data-pick-quest-background]') && store.isGM()) {
         const field = body.querySelector('[data-custom-appearance-form] [name="background"]');
         const asset = await pickMedia('image');
@@ -1007,7 +1348,22 @@ export class AchievementManagerWindow extends BaseManagerWindow {
       await this._saveQuestAppearance(id, styles);
     };
 
+    const onFactionInput = (ev) => {
+      const iconField = ev.target.closest?.('[data-fac-field="icon"], [data-fac-field="color"]');
+      if (iconField) { paintFactionPreview(iconField.closest('[data-fac-row]')); return true; }
+      const search = ev.target.closest?.('[data-rep-search]');
+      if (!search) return false;
+      const results = body.querySelector('[data-rep-results]');
+      const state = store.state;
+      const actors = (this.ctx.getActors?.() ?? []).filter((actor) => actor?.id && (!state.groupActorType || actor.type !== state.groupActorType));
+      const found = search.value.trim() ? matchCandidates(actorCandidates(actors), search.value).slice(0, 8) : [];
+      results.innerHTML = found.map((c) => `<button type="button" class="la-pick-row" data-rep-pick="${escapeHtml(c.id)}"><strong>${escapeHtml(c.label)}</strong></button>`).join('')
+        || (search.value.trim() ? `<small>${escapeHtml(t('Recipients.NoMatch'))}</small>` : '');
+      return true;
+    };
+
     body.oninput = (ev) => {
+      if (onFactionInput(ev)) return;
       if (ev.target.matches('[data-catalog-search]')) {
         const which = ev.target.dataset.catalogSearch;
         const catalogBody = body.querySelector('.la-catalog-body');
@@ -1037,6 +1393,26 @@ export class AchievementManagerWindow extends BaseManagerWindow {
     };
 
     body.onchange = async (ev) => {
+      // Arcos: título e modo gravam no change.
+      const arcField = ev.target.closest?.('[data-arc-field]');
+      if (arcField) {
+        if (store.isGM()) {
+          const arcId = arcField.closest('[data-arc-id]').dataset.arcId;
+          const field = arcField.dataset.arcField;
+          const value = field === 'title' ? arcField.value.trim() : arcField.value;
+          await this._commitArcs(store.state.arcs.map((arc) => (arc.id === arcId ? { ...arc, [field]: value } : arc)));
+        }
+        return;
+      }
+      // Reputação na mão: cada número da aba Facções grava na hora (valor limitado a -100..100 pelo store).
+      const repInput = ev.target.closest?.('[data-rep-set]');
+      if (repInput) {
+        if (store.isGM()) {
+          store.setReputation(repInput.dataset.repActor, { [repInput.dataset.repFaction]: Number(repInput.value) || 0 })
+            .catch((error) => showToast(error.message || t('Manager.Msg.QuestSaveFailed'), 'error'));
+        }
+        return;
+      }
       if (ev.target.matches('[data-live-filter]')) {
         this.liveFilter = ev.target.value || 'all';
         this._renderContent();
@@ -1057,10 +1433,7 @@ export class AchievementManagerWindow extends BaseManagerWindow {
       if (ev.target.matches('[data-catalog-folder]')) {
         const which = ev.target.dataset.catalogFolder;
         const catalogBody = body.querySelector('.la-catalog-body');
-        if (which === 'quests') {
-          this.questFolderFilter = ev.target.value || 'all';
-          if (catalogBody) catalogBody.innerHTML = this._renderQuestsCatalog(store.state);
-        } else if (which === 'achievements') {
+        if (which === 'achievements') {
           this.achFolderFilter = ev.target.value || 'all';
           if (catalogBody) catalogBody.innerHTML = this._renderAchievementsCatalog(store.state);
         }
@@ -1296,6 +1669,16 @@ export class ItemEditorWindow extends BaseManagerWindow {
     this._bindEvents(body);
   }
 
+  /** Editor da missão, só leitura: "Arco: Ato 1 · etapa 2/5", "Arco: Ato 1" (só agrupar) ou "Fora de arco". */
+  _arcInfoText(quest) {
+    const { quests, arcs } = this.ctx.store.state;
+    const chain = chainOf(quests, quest.id, arcs);
+    if (!chain) return t('QuestEditor.NoArc');
+    return chain.group
+      ? t('QuestEditor.ArcOnly', { title: chain.title })
+      : t('QuestEditor.ArcPosition', { title: chain.title, index: chain.index + 1, total: chain.total });
+  }
+
   _renderQuestForm(state, quest) {
     if (!quest) return `<div class="la-card">${t('QuestEditor.SelectOrCreate')}</div>`;
 
@@ -1306,6 +1689,11 @@ export class ItemEditorWindow extends BaseManagerWindow {
     if (quest.giverActorId && !giverCandidates.some((c) => c.id === quest.giverActorId)) {
       giverCandidates.push({ id: quest.giverActorId, label: quest.giverName || t('QuestEditor.ActorUnavailable'), hint: '', online: false });
     }
+    const turnInCandidates = [...nonGroupCandidates];
+    if (quest.turnInActorId && !turnInCandidates.some((c) => c.id === quest.turnInActorId)) {
+      turnInCandidates.push({ id: quest.turnInActorId, label: quest.turnInName || t('QuestEditor.ActorUnavailable'), hint: '', online: false });
+    }
+    const questCandidates = this._questCandidates();
     const groupActors = groupActorType ? actors.filter((actor) => actor.type === groupActorType) : [];
     const groupSheetOptions = [
       ['', t('QuestEditor.GroupSheetAuto')],
@@ -1316,20 +1704,26 @@ export class ItemEditorWindow extends BaseManagerWindow {
     ];
     const questMembers = effectiveParticipantIds(quest, partyCtx);
     const partyMode = Boolean(quest.isParty || quest.groupActorId);
-    const { folders } = folderNames(state.quests);
+    const arcId = arcOf(state.arcs ?? [], quest.id)?.id ?? '';
+    const tab = this.questTab || 'general';
+    const tabBtn = (key, icon) => `<button type="button" class="la-q-tabs-btn ${tab === key ? 'is-active' : ''}" data-q-tab-btn="${key}"><i class="fa-solid ${icon}" aria-hidden="true"></i> ${t(`QuestEditor.Tab.${key}`)}</button>`;
 
     return `
+      <nav class="la-q-tabs" role="tablist">
+        ${tabBtn('general', 'fa-scroll')}${tabBtn('objectives', 'fa-list-check')}${tabBtn('sequence', 'fa-diagram-project')}${tabBtn('rewards', 'fa-gift')}
+      </nav>
+      <div class="la-q-tab" data-q-tab="general" ${tab === 'general' ? '' : 'hidden'}>
       <div class="la-form-grid">
         <div class="la-field">
           <label>${t('QuestEditor.Title')}</label>
           <input class="la-input" data-q-field="title" value="${escapeHtml(quest.title)}" />
         </div>
         <div class="la-field">
-          <label>${t('Catalog.Folder')}</label>
-          <input class="la-input" data-q-field="folder" list="la-quest-folders" value="${escapeHtml(quest.folder || '')}" placeholder="${t('Catalog.FolderPlaceholder')}" />
-          <datalist id="la-quest-folders">
-            ${folders.map((f) => `<option value="${escapeHtml(f)}"></option>`).join('')}
-          </datalist>
+          <label>${t('QuestEditor.Arc')}</label>
+          <select class="la-select" data-q-arc>
+            <option value="" ${arcId ? '' : 'selected'}>${escapeHtml(t('Arcs.NoArc'))}</option>
+            ${(state.arcs ?? []).map((arc) => `<option value="${escapeHtml(arc.id)}" ${arc.id === arcId ? 'selected' : ''}>${escapeHtml(arc.title || arc.id)}</option>`).join('')}
+          </select>
         </div>
         <div class="la-field">
           <label>${t('QuestEditor.Category')}</label>
@@ -1398,6 +1792,53 @@ export class ItemEditorWindow extends BaseManagerWindow {
           <input type="checkbox" data-q-field="autoComplete" ${quest.autoComplete ? 'checked' : ''}> ${t('QuestEditor.AutoComplete')}
         </label>
       </div>
+      </div>
+      <div class="la-q-tab" data-q-tab="sequence" ${tab === 'sequence' ? '' : 'hidden'}>
+      <div class="la-input-row" style="justify-content:space-between;margin-top:6px;">
+        <strong>${t('QuestEditor.Sequence')}</strong>
+        <small>${t('QuestEditor.SequenceHint')}</small>
+      </div>
+      <div class="la-form-grid">
+        <div class="la-field">${t('QuestEditor.Arc')}
+          <span class="la-check-note">${escapeHtml(this._arcInfoText(quest))}</span>
+        </div>
+        <div class="la-field">${t('QuestEditor.NextQuestOnFail')}
+          ${chipFieldHtml({ field: 'nextOnFailQuestId', ids: quest.nextOnFailQuestId ? [quest.nextOnFailQuestId] : [], candidates: questCandidates, multi: false, placeholder: t('QuestEditor.SearchQuest') })}
+        </div>
+        <div class="la-field">${t('QuestEditor.Prereqs')}
+          ${chipFieldHtml({ field: 'prereqQuestIds', ids: quest.prereqQuestIds ?? [], candidates: questCandidates, placeholder: t('QuestEditor.SearchQuest') })}
+          <small>${t('QuestEditor.PrereqsHint')}</small>
+        </div>
+        <div class="la-field">${t('QuestEditor.Deadline')}
+          <input class="la-input" data-q-field="deadline" value="${escapeHtml(quest.deadline || '')}" placeholder="${escapeHtml(t('QuestEditor.DeadlineHint'))}" />
+        </div>
+        <div class="la-field">${t('QuestEditor.TurnIn')}
+          ${chipFieldHtml({ field: 'turnInActorId', ids: quest.turnInActorId ? [quest.turnInActorId] : [], candidates: turnInCandidates, multi: false, placeholder: t('QuestEditor.SearchNpc') })}
+          <small>${t('QuestEditor.TurnInHint')}</small>
+        </div>
+        <div class="la-field is-full">${t('QuestEditor.CompletionText')}
+          <textarea class="la-textarea" rows="2" data-q-field="completionText">${escapeHtml(quest.completionText || '')}</textarea>
+        </div>
+      </div>
+      <div class="la-form-grid">
+        ${this._renderDeltaList(state, quest.reputation, 'reputation', t('QuestEditor.Reputation'), t('QuestEditor.ReputationHint'))}
+        ${this._renderDeltaList(state, quest.reputationOnFail, 'reputationOnFail', t('QuestEditor.ReputationOnFail'), '')}
+      </div>
+      </div>
+      <div class="la-q-tab" data-q-tab="rewards" ${tab === 'rewards' ? '' : 'hidden'}>
+      <div class="la-input-row" style="justify-content:space-between;margin-top:6px;">
+        <strong>${t('QuestEditor.RewardChoices')}</strong>
+        <small>${t('QuestEditor.RewardChoicesHint')}</small>
+      </div>
+      <div class="la-reward-drop" data-quest-choice-drop>
+        <i class="fa-solid fa-gift" aria-hidden="true"></i>
+        ${t('QuestEditor.RewardChoiceDrop')}
+      </div>
+      <div style="display:flex;flex-direction:column;gap:6px;">
+        ${(quest.rewardChoices || []).map((it, idx) => this._renderChoiceRow(it, idx)).join('')}
+      </div>
+      </div>
+      <div class="la-q-tab" data-q-tab="objectives" ${tab === 'objectives' ? '' : 'hidden'}>
       <div class="la-input-row" style="justify-content:space-between;margin-top:6px;">
         <strong>${t('QuestEditor.Objectives')}</strong>
         <div class="la-input-row">
@@ -1417,6 +1858,9 @@ export class ItemEditorWindow extends BaseManagerWindow {
               <label style="font-size:11px;display:flex;align-items:center;gap:3px;">
                 <input type="checkbox" data-req-field="hidden" ${r.hidden ? 'checked' : ''} /> ${t('Objective.Hidden')}
               </label>
+              <label style="font-size:11px;display:flex;align-items:center;gap:3px;" title="${escapeHtml(t('QuestEditor.OptionalHint'))}">
+                <input type="checkbox" data-req-field="optional" ${r.optional ? 'checked' : ''} /> ${t('Objective.Bonus')}
+              </label>
               <button type="button" class="la-btn is-sm is-danger" data-q-action="del-req" data-req-idx="${idx}"><i class="fa-solid fa-xmark"></i></button>
               <div class="la-quest-rule-fields">
                 <label class="la-field">${t('QuestEditor.ObjectiveType')}
@@ -1428,6 +1872,12 @@ export class ItemEditorWindow extends BaseManagerWindow {
                     : r.roll?.label ? `<p class="la-check-note">${t('QuestEditor.LegacyCheck', { label: escapeHtml(r.roll.label) })}</p>`
                       : `<p class="la-check-note">${t('QuestEditor.NeedCheck')}</p>`}
                   <button type="button" class="la-btn is-sm" data-q-action="add-check" data-req-idx="${idx}">+ ${t('QuestEditor.AddCheck')}</button>
+                  <label class="la-field">${t('QuestEditor.OnFail')}
+                    <select class="la-select" data-req-field="onFail">${selectOptions([
+                      ['retry', t('QuestEditor.OnFailRetry')], ['continue', t('QuestEditor.OnFailContinue')], ['failQuest', t('QuestEditor.OnFailQuest')]
+                    ], r.onFail || 'retry')}</select>
+                    <small>${t('QuestEditor.OnFailHint')}</small>
+                  </label>
                 </div>
                 <div class="la-quest-item-fields" ${itemModes.has(r.mode) ? '' : 'hidden'}>
                   ${this._renderQuestItemPicker(r)}
@@ -1438,6 +1888,8 @@ export class ItemEditorWindow extends BaseManagerWindow {
           )
           .join('')}
       </div>
+      </div>
+      <div class="la-q-tab" data-q-tab="rewards" ${tab === 'rewards' ? '' : 'hidden'}>
       <div class="la-input-row" style="justify-content:space-between;margin-top:6px;">
         <strong>${t('QuestEditor.StartItems')}</strong>
         <small>${t('QuestEditor.StartItemsHint')}</small>
@@ -1477,7 +1929,8 @@ export class ItemEditorWindow extends BaseManagerWindow {
       <div style="display:flex;flex-direction:column;gap:6px;">
         ${(quest.rewards?.items || []).map((it, idx) => this._renderQuestItemRow(it, idx, false)).join('')}
       </div>
-      <div class="la-input-row" style="justify-content:space-between;margin-top:10px;">
+      </div>
+      <div class="la-input-row la-q-footer">
         <button type="button" class="la-btn is-danger" data-q-action="delete">${t('QuestEditor.Delete')}</button>
         <div class="la-input-row">
           ${quest.status === 'available' ? `
@@ -1604,6 +2057,33 @@ export class ItemEditorWindow extends BaseManagerWindow {
       : '<i class="fa-solid fa-box-open la-reward-icon" aria-hidden="true"></i>';
   }
 
+  /** Lista de reputação (`reputation` ou `reputationOnFail`): facção + quantidade, com +/− livres. */
+  _renderDeltaList(state, list = [], key, label, hint) {
+    const factions = state.factions ?? [];
+    if (!factions.length) return `<div class="la-field">${label}<small>${t('QuestEditor.NoFactions')}</small></div>`;
+    return `
+      <div class="la-field">${label}
+        ${(list ?? []).map((delta, idx) => `
+          <div class="la-input-row la-rep-row-edit" data-rep-list="${key}" data-rep-idx="${idx}">
+            <select class="la-select" data-rep-field="factionId">${selectOptions(factions.map((f) => [f.id, f.name]), delta.factionId)}</select>
+            <input class="la-input" type="number" min="-100" max="100" data-rep-field="amount" value="${Number(delta.amount) || 0}" />
+            <button type="button" class="la-btn is-sm is-danger" data-q-action="del-rep" data-rep-list="${key}" data-rep-idx="${idx}" aria-label="${escapeHtml(t('QuestEditor.RemoveReward'))}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+          </div>`).join('')}
+        <button type="button" class="la-btn is-sm" data-q-action="add-rep" data-rep-list="${key}">+ ${t('QuestEditor.AddReputation')}</button>
+        ${hint ? `<small>${escapeHtml(hint)}</small>` : ''}
+      </div>`;
+  }
+
+  /** Item de escolha de recompensa: só ícone, nome e remover (a quantidade é sempre 1). */
+  _renderChoiceRow(it, idx) {
+    return `
+      <div class="la-reward-editor-row la-input-row" data-choice-idx="${idx}">
+        ${this._rewardIcon(it.icon)}
+        <div class="la-reward-name"><strong>${escapeHtml(it.name || t('QuestEditor.UnlinkedItem'))}</strong></div>
+        <button type="button" class="la-btn is-sm is-danger" data-q-action="del-choice" data-choice-idx="${idx}" aria-label="${escapeHtml(t('QuestEditor.RemoveReward'))}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+      </div>`;
+  }
+
   _renderQuestItemRow(it, idx, isStart = false) {
     const cls = isStart ? 'la-reward-editor-row la-start-item-editor-row la-input-row' : 'la-reward-editor-row la-input-row';
     const idxAttr = isStart ? `data-start-item-idx="${idx}"` : `data-reward-idx="${idx}"`;
@@ -1703,7 +2183,7 @@ export class ItemEditorWindow extends BaseManagerWindow {
     const store = this.ctx.store;
     const state = store.state;
 
-    const dropZone = (target) => target.closest('[data-quest-reward-drop], [data-quest-start-item-drop]');
+    const dropZone = (target) => target.closest('[data-quest-reward-drop], [data-quest-start-item-drop], [data-quest-choice-drop]');
 
     body.ondragover = (ev) => {
       const zone = dropZone(ev.target);
@@ -1724,7 +2204,8 @@ export class ItemEditorWindow extends BaseManagerWindow {
       zone.classList.remove('is-drag-over');
       const reference = droppedRewardReference(ev.dataTransfer);
       if (!reference) return showToast(t('Manager.Msg.DropItem'), 'warning');
-      const listKey = zone.hasAttribute('data-quest-start-item-drop') ? 'startItems' : 'rewards';
+      const listKey = zone.hasAttribute('data-quest-start-item-drop') ? 'startItems'
+        : zone.hasAttribute('data-quest-choice-drop') ? 'rewardChoices' : 'rewards';
       try {
         await this._appendQuestItem(body, reference, listKey);
       } catch (error) {
@@ -1735,6 +2216,14 @@ export class ItemEditorWindow extends BaseManagerWindow {
     body.onclick = async (ev) => {
       if (handleChipClick(ev, () => this._chipCandidates(ev.target))) {
         this.editorDirty = true;
+        return;
+      }
+      const tabBtn = ev.target.closest('[data-q-tab-btn]');
+      if (tabBtn) {
+        // Só alterna a visibilidade: os campos das outras abas continuam no DOM e são salvos juntos.
+        this.questTab = tabBtn.dataset.qTabBtn;
+        body.querySelectorAll('[data-q-tab-btn]').forEach((b) => b.classList.toggle('is-active', b === tabBtn));
+        body.querySelectorAll('[data-q-tab]').forEach((panel) => { panel.hidden = panel.dataset.qTab !== this.questTab; });
         return;
       }
       const qBtn = ev.target.closest('[data-q-action]');
@@ -1773,7 +2262,7 @@ export class ItemEditorWindow extends BaseManagerWindow {
     };
 
     body.onchange = (ev) => {
-      if (ev.target.closest('[data-q-field], [data-req-field], [data-q-reward], [data-rw-field], [data-si-field], [data-a-field]')) {
+      if (ev.target.closest('[data-q-field], [data-q-arc], [data-req-field], [data-q-reward], [data-rw-field], [data-si-field], [data-a-field]')) {
         this.editorDirty = true;
       }
       if (ev.target.matches('[data-q-field="isParty"]')) {
@@ -1863,6 +2352,8 @@ export class ItemEditorWindow extends BaseManagerWindow {
     });
     const giverActor = (this.ctx.getActors?.() ?? []).find((actor) => actor.id === q.giverActorId);
     q.giverName = q.giverActorId ? (giverActor?.name ?? (q.giverActorId === saved.giverActorId ? saved.giverName : '')) : '';
+    const turnInActor = (this.ctx.getActors?.() ?? []).find((actor) => actor.id === q.turnInActorId);
+    q.turnInName = q.turnInActorId ? (turnInActor?.name ?? (q.turnInActorId === saved.turnInActorId ? saved.turnInName : '')) : '';
     body.querySelectorAll('.la-req-editor-row').forEach((row) => {
       const idx = Number(row.dataset.reqIdx);
       const req = q.requirements?.[idx];
@@ -1879,6 +2370,12 @@ export class ItemEditorWindow extends BaseManagerWindow {
         req.checks = [...row.querySelectorAll('[data-roll-check]')].map((check) => this._readRollCheck(check));
       }
     });
+    for (const key of ['reputation', 'reputationOnFail']) {
+      q[key] = [...body.querySelectorAll(`.la-rep-row-edit[data-rep-list="${key}"]`)].map((row) => ({
+        factionId: row.querySelector('[data-rep-field="factionId"]').value,
+        amount: Number(row.querySelector('[data-rep-field="amount"]').value) || 0
+      })).filter((delta) => delta.factionId && delta.amount);
+    }
     body.querySelectorAll('[data-q-reward]').forEach((el) => {
       q.rewards = q.rewards || { gold: 0, xp: 0, items: [] };
       q.rewards[el.dataset.qReward] = Number(el.value || 0);
@@ -1908,6 +2405,10 @@ export class ItemEditorWindow extends BaseManagerWindow {
       quest.startItems ??= [];
       list = quest.startItems;
       idPrefix = 'start';
+    } else if (listKey === 'rewardChoices') {
+      quest.rewardChoices ??= [];
+      list = quest.rewardChoices;
+      idPrefix = 'choice';
     } else {
       quest.rewards ??= { gold: 0, xp: 0 };
       quest.rewards.items ??= [];
@@ -1945,6 +2446,22 @@ export class ItemEditorWindow extends BaseManagerWindow {
     const index = store.state.quests.findIndex((quest) => quest.id === q.id);
     const original = store.state.quests[index];
     if (!['save', 'delete', 'reset-progress'].includes(action)) store.state.quests[index] = q;
+
+    if (action === 'add-rep') {
+      q[btn.dataset.repList] = [...(q[btn.dataset.repList] ?? []), { factionId: store.state.factions[0]?.id ?? '', amount: 10 }];
+      this._rerenderPreservingScroll(body, true);
+      return;
+    }
+    if (action === 'del-rep') {
+      q[btn.dataset.repList].splice(Number(btn.dataset.repIdx), 1);
+      this._rerenderPreservingScroll(body, true);
+      return;
+    }
+    if (action === 'del-choice') {
+      q.rewardChoices.splice(Number(btn.dataset.choiceIdx), 1);
+      this._rerenderPreservingScroll(body, true);
+      return;
+    }
 
     if (action === 'pick-icon') {
       const p = await pickMedia('image');
@@ -2004,7 +2521,6 @@ export class ItemEditorWindow extends BaseManagerWindow {
       }
       rerenderManager();
     } else if (action === 'save') {
-      q.folder = (q.folder || '').trim();
       const members = effectiveParticipantIds(q, this._partyCtx(store.state));
       for (const objective of q.requirements ?? []) {
         if ((wholeGroupModes.has(objective.mode) && !members.length)
@@ -2034,6 +2550,9 @@ export class ItemEditorWindow extends BaseManagerWindow {
           }
         }
       };
+      if ([q.nextOnFailQuestId, ...(q.prereqQuestIds ?? [])].includes(q.id)) {
+        throw new Error(t('QuestEditor.Error.SelfChain'));
+      }
       await resolveItemList(q.rewards?.items, original.rewards?.items);
       await resolveItemList(q.startItems, original.startItems);
       if (original.status === 'completed' && q.status === 'active') resetQuestProgress(q);
@@ -2050,8 +2569,12 @@ export class ItemEditorWindow extends BaseManagerWindow {
       store.state.quests[index] = q;
       store.relockAutoAchievements(q);
       await store.saveState();
+      // Aba Geral: arco escolhido. Mudou → entra no fim do arco novo (saveState já gravou a missão).
+      const arcChoice = body.querySelector('[data-q-arc]')?.value ?? '';
+      if (arcChoice !== (arcOf(store.state.arcs, q.id)?.id ?? '')) await store.moveQuestToArc(q.id, arcChoice || null);
       if (complete) await store.completeQuest(q.id);
       else await store.checkAutoTriggersForQuest(q);
+      if (q.status === 'failed' && original.status !== 'failed') await store.advanceQuestChain(q.id, 'failed');
       if (q.status === 'active' && q.startItems?.length) {
         await store.deliverQuestStartItems(q.id).catch((error) => console.error('[loom-achievement] Falha ao entregar itens iniciais:', error));
       }

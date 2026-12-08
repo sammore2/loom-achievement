@@ -163,7 +163,8 @@ export class HudTracker {
         const reqList = reqs
           .map((r) => {
             const { done, target, current } = objectiveProgress(q, r, members);
-            const secretTag = r.hidden && gm ? ` (${t('Objective.Hidden')})` : '';
+            const secretTag = (r.hidden && gm ? ` (${t('Objective.Hidden')})` : '') + (r.optional ? ` <span class="la-req-bonus">${t('Objective.Bonus')}</span>` : '');
+            const failed = Boolean(r.failed);
             const countText = groupModes.has(r.mode) ? ` (${t('Objective.CharacterCount', { current, target })})` : target > 1 ? ` (${current}/${target})` : '';
             const icon = itemModes.has(r.mode) ? this._itemIcon(q, r, current, stageId, members) : '';
             const systemId = questSystemId(this.getSystemId?.());
@@ -181,10 +182,10 @@ export class HudTracker {
                 <button type="button" class="la-tracker-obj-btn" data-tracker-req="toggle" data-qid="${escapeHtml(q.id)}" data-rid="${escapeHtml(r.id)}">✓</button>
               </span>` : '';
             return `
-              <li class="la-req-item ${done ? 'is-done' : ''} ${objectives.includes(r.id) ? 'is-in-scene' : ''}">
-                <span class="la-req-box" role="img" aria-label="${done ? t('Objective.Done') : t('Objective.Pending')}"></span>
+              <li class="la-req-item ${done && !failed ? 'is-done' : ''} ${failed ? 'is-failed' : ''} ${objectives.includes(r.id) ? 'is-in-scene' : ''}">
+                <span class="la-req-box" role="img" aria-label="${failed ? t('Objective.Failed') : done ? t('Objective.Done') : t('Objective.Pending')}"></span>
                 ${icon}
-                <span class="la-req-text">${escapeHtml(r.label)}${countText}${secretTag}</span>
+                <span class="la-req-text">${escapeHtml(r.label)}${countText}${secretTag}${failed ? ` ✗ ${t('Objective.Failed')}` : ''}</span>
                 ${objActions}
                 ${rollBtn}
               </li>
@@ -198,6 +199,7 @@ export class HudTracker {
               <span class="la-quest-name" title="${escapeHtml(q.title)}">${escapeHtml(q.title)}</span>
               ${q.status === 'completed' ? `<span class="la-tracker-status">${t('Status.completed')}</span>` : ''}
               ${isInScene ? `<span class="la-tracker-scene">${t('Tracker.FromScene')}</span>` : ''}
+              ${q.deadline ? `<span class="la-tracker-deadline" title="${escapeHtml(q.deadline)}"><i class="fa-solid fa-hourglass-half" aria-hidden="true"></i> ${escapeHtml(q.deadline)}</span>` : ''}
               ${gm && audience.badge ? `<span class="la-tracker-audience" title="${escapeHtml(audience.tooltip || audience.badge)}">${escapeHtml(audience.badge)}</span>` : ''}
             </div>
             ${reqs.length ? `<ul class="la-req-list">${reqList}</ul>` : ''}

@@ -110,7 +110,9 @@
       "RollRecordFailed": "Could not record the quest objective.",
       "OfferMessage": "Sent you a quest: {title}",
       "TurnInMessage": "Wants to turn in the quest: {title}",
-      "AcceptFailed": "Could not accept the quest."
+      "AcceptFailed": "Could not accept the quest.",
+      "AbandonMessage": "Wants to abandon the quest: {title}",
+      "RewardChoiceMessage": "Chose \"{item}\" for \"{title}\"."
     },
     "Keybind": {
       "Category": "Quests & Achievements",
@@ -179,7 +181,8 @@
         "appearance": "Appearance",
         "live": "Live",
         "quests": "Quests",
-        "themes": "Banners"
+        "themes": "Banners",
+        "factions": "Factions"
       },
       "Title": "GM Panel"
     },
@@ -190,7 +193,9 @@
       "CharacterCount": "{current}/{target} characters",
       "Done": "Done",
       "Hidden": "Hidden",
-      "Pending": "Pending"
+      "Pending": "Pending",
+      "Failed": "Failed",
+      "Bonus": "Bonus"
     },
     "ObjectiveMode": {
       "actors": "Distinct characters",
@@ -222,7 +227,8 @@
         "BadQuantity": "Items per character must be between 1 and 99.",
         "NeedCheck": "Add a system test to every roll objective.",
         "NeedQuestItem": "Choose the quest item for every “Hold quest item” objective.",
-        "NotEnoughParticipants": "Select enough participants for the group objectives."
+        "NotEnoughParticipants": "Select enough participants for the group objectives.",
+        "SelfChain": "A quest cannot point to itself."
       },
       "Giver": "Who offers the quest?",
       "Gold": "Gold / Coins",
@@ -288,7 +294,51 @@
       "OfferNeedsAvailable": "Only available quests can be sent or assigned.",
       "Sent": "Quest sent to {n} character(s).",
       "Assigned": "Quest assigned to {n} character(s).",
-      "AssignNone": "No character was assigned (check the participants)."
+      "AssignNone": "No character was assigned (check the participants).",
+      "Sequence": "Sequence",
+      "SequenceHint": "Next step, prerequisites and arc",
+      "NextQuest": "Next quest when completed",
+      "NextQuestOnFail": "Next quest when failed",
+      "NextMode": "How the next quest arrives",
+      "NextModeOffer": "Offer (Accept / Decline window)",
+      "NextModeAuto": "Automatic (already active for those who accepted)",
+      "NextModeNpc": "Through the NPC (!)",
+      "NextModeGroup": "Group only (no sequence)",
+      "NextModeHint": "Applies to the next step.",
+      "Prereqs": "Prerequisites",
+      "PrereqsHint": "Players only see this quest once all of these are completed.",
+      "ArcTitle": "Arc name",
+      "ArcTitleHint": "Empty = this quest's title",
+      "TurnIn": "Turn-in NPC",
+      "TurnInHint": "Empty = the quest giver NPC.",
+      "CompletionText": "Completion text",
+      "SearchQuest": "Search a quest by name",
+      "OnFail": "On failure",
+      "OnFailRetry": "Try again",
+      "OnFailContinue": "Objective failed, move on",
+      "OnFailQuest": "Fail the quest",
+      "OnFailHint": "Roll objectives only.",
+      "Deadline": "Deadline",
+      "DeadlineHint": "e.g. until midnight, in 2 sessions",
+      "Reputation": "Reputation on completion",
+      "ReputationOnFail": "Reputation on failure",
+      "ReputationHint": "Applied to each rewarded character when the quest is completed.",
+      "AddReputation": "Add faction",
+      "NoFactions": "Create factions in the Factions tab first.",
+      "RewardChoices": "Choose one reward",
+      "RewardChoicesHint": "each rewarded character picks 1",
+      "RewardChoiceDrop": "Drop items here (the character picks 1)",
+      "OptionalHint": "Bonus: not needed to complete the quest",
+      "Arc": "Arc",
+      "ArcPosition": "Arc: {title} · step {index}/{total}",
+      "NoArc": "Not in an arc",
+      "ArcOnly": "Arc: {title}",
+      "Tab": {
+        "general": "General",
+        "objectives": "Objectives",
+        "sequence": "Sequence",
+        "rewards": "Rewards"
+      }
     },
     "QuestItem": {
       "Badge": "Quest Item",
@@ -303,7 +353,11 @@
       "NoneHeld": "No one in the group has this item.",
       "UseHint": "Click to use it.",
       "UseNotHeld": "Only someone who holds this item can use it.",
-      "UseOtherScene": "Use it in the scene linked to this quest."
+      "UseOtherScene": "Use it in the scene linked to this quest.",
+      "StartsQuest": "This item starts a quest",
+      "Read": "Read",
+      "StartsQuestField": "Starts quest",
+      "NoStartsQuest": "(none)"
     },
     "QuestLog": {
       "Accept": "Accept quest",
@@ -322,7 +376,8 @@
         "all": "All",
         "available": "Available",
         "completed": "Completed",
-        "scene": "In this scene"
+        "scene": "In this scene",
+        "reputation": "Reputation"
       },
       "FiltersLabel": "Quest Log filters",
       "FirstObjective": "First objective",
@@ -344,7 +399,17 @@
       "Sending": "Sending…",
       "Title": "Quest Log",
       "Track": "Track on HUD",
-      "Untrack": "Stop tracking"
+      "Untrack": "Stop tracking",
+      "Conclusion": "Conclusion",
+      "Fail": "Fail quest",
+      "FailConfirm": "Mark \"{title}\" as failed? The chain follows the failure branch, if there is one.",
+      "FailFailed": "Could not fail the quest.",
+      "Deadline": "Deadline",
+      "Abandon": "Abandon quest",
+      "AbandonConfirm": "Abandon \"{title}\" with {name}?",
+      "AbandonFor": "Abandon: {name}",
+      "AbandonFailed": "Could not abandon the quest.",
+      "AbandonSentToast": "Abandon request sent to the GM."
     },
     "Reward": {
       "Collection": "Item collection",
@@ -358,7 +423,11 @@
         "NotLibraryItem": "That UUID does not point to a Library item."
       },
       "Item": "Reward item",
-      "Library": "Library"
+      "Library": "Library",
+      "Choose": "Choose your reward",
+      "Pending": "Waiting for the choice: {names}",
+      "Sent": "Choice sent.",
+      "Failed": "Could not choose the reward."
     },
     "Roll": {
       "Error": {
@@ -613,7 +682,77 @@
       "ChooseQuestTitle": "Quests from this NPC",
       "ChooseQuest": "Which quest do you want to open?",
       "Delivered": "Quest turned in.",
-      "DeliverSent": "Turn-in sent to the GM."
+      "DeliverSent": "Turn-in sent to the GM.",
+      "ChooseReward": "Choose"
+    },
+    "Chain": {
+      "NewStep": "New step",
+      "Arc": "Arc: {title}",
+      "Locked": "Locked: a prerequisite is pending",
+      "Unknown": "???",
+      "Requires": "Requires: {names}",
+      "State": {
+        "done": "Completed",
+        "failed": "Failed",
+        "current": "Current",
+        "locked": "Upcoming"
+      }
+    },
+    "Reputation": {
+      "Title": "Reputation",
+      "None": "No factions yet.",
+      "NoCharacter": "No character to show.",
+      "Character": "Character",
+      "Banner": "Reputation",
+      "Level": {
+        "hostile": "Hostile",
+        "unfriendly": "Unfriendly",
+        "neutral": "Neutral",
+        "friendly": "Friendly",
+        "honored": "Honored",
+        "exalted": "Exalted"
+      },
+      "Close": "Close",
+      "Progress": "{points}/{total} to the next level"
+    },
+    "Factions": {
+      "Title": "Factions",
+      "Add": "Add faction",
+      "Hint": "Each faction has its own scale. Reputation changes with quest rewards.",
+      "Name": "Name",
+      "Icon": "Icon (fa-solid fa-flag) or image",
+      "Color": "Color",
+      "Remove": "Remove faction",
+      "RemoveConfirm": "Remove the faction and its reputation from every character?",
+      "Empty": "No faction created.",
+      "Reputation": "Reputation by character",
+      "NewName": "New faction",
+      "Min": "Minimum",
+      "Max": "Maximum",
+      "RangeHint": "This faction's scale. E.g. Status 0 to 5 (dots) or -100 to 100 (levels).",
+      "LinkItem": "Positive item (e.g. Status)",
+      "LinkHint": "The add-on controls the level and creates an \"Item (Faction)\" copy on the sheet of whoever gains reputation, always holding the add-on's value. Negative levels use the negative item. Without items, reputation stays in the add-on.",
+      "Unlink": "Unlink",
+      "LinkDrop": "Drop an item here from a compendium or a sheet",
+      "LinkNoValue": "\"{name}\" has no numeric value to use as reputation.",
+      "Scale": "Scale",
+      "LinkNegative": "Negative items (flaws), one per level",
+      "PointsPerLevel": "Points to gain 1 level",
+      "PointsPerLevelOff": "empty = each point is a level",
+      "PointsPerLevelHint": "E.g. 10 — quests give points, and every 10 raise the level by 1. Negative points lower it.",
+      "Reset": "Reset everyone's reputation",
+      "ResetConfirm": "Reset the reputation and progress of every character in this faction? This faction's items on sheets go to 0.",
+      "LinkNegativeDrop": "Drop the flaw for level -{level}"
+    },
+    "Arcs": {
+      "Title": "Arcs",
+      "New": "New arc",
+      "NewTitle": "New arc",
+      "Empty": "Drag quests here.",
+      "NoArc": "No arc",
+      "Mode": "Mode",
+      "TitlePlaceholder": "Arc name",
+      "Delete": "Delete arc"
     }
   },
   "loom-achievement": {

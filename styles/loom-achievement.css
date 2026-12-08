@@ -937,7 +937,7 @@
 
 .la-req-editor-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 54px 54px auto auto;
+  grid-template-columns: minmax(0, 1fr) 54px 54px auto auto auto;
   gap: 8px;
   align-items: center;
   padding: 7px 8px;
@@ -1395,6 +1395,34 @@
 
 .la-ql-obj-row .la-req-box { width: 24px; height: 24px; }
 
+/* Objetivo falhado: riscado e com ✗ (Diário e Tracker) */
+.la-ql-obj-row.is-failed .la-ql-obj-text,
+.la-req-item.is-failed .la-req-text { color: #d98b7a; text-decoration: line-through; }
+.la-ql-obj-failed { font-size: 12px; font-weight: 700; text-decoration: none; }
+
+/* Selo "n/total" na linha de um arco */
+.la-ql-arc-badge {
+  margin-left: auto;
+  padding: 0 5px;
+  border: 1px solid #c8976a99;
+  border-radius: 9px;
+  font-size: 11px;
+  color: #f0d6a9;
+  white-space: nowrap;
+}
+
+/* Arco estilo WoW: grupo na lista do Quest Log, com as etapas embaixo */
+.la-arc-head .la-ql-tree-title { font-weight: 700; }
+.la-arc-steps { margin: 0 0 4px 14px; padding-left: 8px; border-left: 1px dotted rgba(255, 217, 138, .35); }
+.la-arc-steps .la-ql-tree-item { padding-top: 5px; padding-bottom: 5px; font-size: .92em; }
+.la-arc-icon { width: 14px; text-align: center; color: #a3947a; }
+.la-arc-step.is-done .la-arc-icon { color: #aed48e; }
+.la-arc-step.is-failed .la-arc-icon { color: #d98b7a; }
+.la-arc-step.is-failed .la-ql-tree-title { color: #d98b7a; text-decoration: line-through; }
+.la-arc-step.is-current .la-arc-icon { color: #ffd98a; }
+.la-arc-step.is-current .la-ql-tree-title { color: #fff1cd; font-weight: 700; }
+.la-arc-step.is-locked { opacity: .6; cursor: default; }
+
 .la-ql-footer {
   display: flex;
   flex-wrap: wrap;
@@ -1758,7 +1786,7 @@
 
 .la-quest-roll-fields[hidden] { display: none; }
 @container (max-width: 520px) {
-  .la-req-editor-row { grid-template-columns: 1fr 1fr auto auto; }
+  .la-req-editor-row { grid-template-columns: 1fr 1fr auto auto auto; }
   .la-req-editor-row > [data-req-field="label"] { grid-column: 1 / -1; }
   .la-roll-check .la-field { grid-column: 1 / -1; }
   .la-roll-check .la-field:has(input) { grid-column: span 3; }
@@ -2049,7 +2077,7 @@ i.la-reward-icon { display: grid; place-items: center; background: #3c292a; colo
 }
 .la-catalog-body {
   flex: 1 1 auto;
-  min-height: 0;
+  min-height: 240px; /* com arcos acima, a lista não pode colapsar a 0 */
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: #9c7761 #23191d;
@@ -2385,3 +2413,129 @@ i.la-reward-icon { display: grid; place-items: center; background: #3c292a; colo
 
 .la-tracker-roll { opacity: 1 !important; pointer-events: auto !important; margin-left: auto; }
 .la-tracker-roll i { font-size: 10px; }
+
+/* Leva 2: bônus, prazo, escolha de recompensa, reputação, facções, início por item */
+.la-ql-bonus-badge,
+.la-req-bonus {
+  font-size: 10px;
+  padding: 0 5px;
+  border-radius: 3px;
+  border: 1px solid currentColor;
+  opacity: 0.85;
+  white-space: nowrap;
+}
+.la-ql-obj-row.is-optional .la-ql-obj-text { font-style: italic; }
+.la-ql-deadline,
+.la-tracker-deadline {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  opacity: 0.9;
+}
+.la-ql-reward-chip.is-choice {
+  cursor: pointer;
+  border: 1px dashed currentColor;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+}
+.la-ql-reward-chip.is-choice:hover:not(:disabled) { filter: brightness(1.2); }
+.la-ql-panes-rep { display: block; }
+.la-ql-rep { padding: 8px 12px; overflow: auto; }
+.la-rep-actor { margin-bottom: 12px; }
+.la-rep-row { margin: 6px 0; }
+.la-rep-head { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
+.la-rep-bar {
+  height: 8px;
+  border-radius: 4px;
+  background: rgba(127, 127, 127, 0.25);
+  overflow: hidden;
+  margin-top: 3px;
+}
+.la-rep-bar > span {
+  display: block;
+  height: 100%;
+  background: currentColor;
+  opacity: 0.75;
+  max-width: 100%;
+}
+.la-rep-row-edit { align-items: center; }
+.la-fac-preview { font-size: 18px; display: flex; align-items: center; justify-content: center; }
+.la-fac-preview img { width: 24px; height: 24px; object-fit: contain; }
+.la-fac-icon { display: flex; gap: 4px; min-width: 0; }
+.la-fac-icon .la-input { flex: 1; min-width: 0; }
+.la-fac-sheet input[type="color"] { width: 40px; height: 32px; padding: 0; border: 0; background: none; cursor: pointer; }
+.la-rep-picker { margin-bottom: 8px; }
+.la-rep-picker [data-rep-results] { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; }
+.la-pick-chip.is-active { outline: 1px solid currentColor; }
+.la-rep-card { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; padding: 10px 12px; border: 1px solid rgba(255, 255, 255, .12); border-radius: 6px; }
+.la-rep-edit-row {
+  display: grid;
+  grid-template-columns: 20px minmax(90px, 1fr) minmax(0, 2fr) 70px;
+  gap: 10px;
+  align-items: center;
+}
+.la-rep-edit-row .la-rep-bar { margin: 0; }
+.la-rep-edit-row .la-rep-dots { margin: 0; }
+.la-fac-range { display: flex; align-items: center; gap: 4px; }
+.la-fac-range .la-input { width: 64px; }
+.la-rep-dots { display: flex; gap: 5px; margin: 4px 0; }
+.la-rep-dot { width: 12px; height: 12px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .35); background: transparent; }
+.la-rep-dot.is-on { background: #c9a227; border-color: transparent; }
+.la-rep-dot.is-neg { background: #b3261e; }
+.la-rep-tier { margin-left: 6px; padding: 1px 7px; border-radius: 8px; background: rgba(201, 162, 39, .2); font-size: 11px; font-weight: 600; }
+.la-rep-tier.is-neg { background: #b3261e; color: #fff; }
+.la-rep-progress { display: block; font-size: 11px; opacity: .75; }
+.la-fac-sheet-grid.is-two { grid-template-columns: 1fr 1fr; align-items: start; }
+.la-qi-start {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  margin: 6px 0;
+  border: 1px dashed currentColor;
+  border-radius: 4px;
+  font-size: 13px;
+}
+
+/* Aba Facções: lista à esquerda, ficha da facção escolhida à direita. */
+.la-fac-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 14px; align-items: start; margin-bottom: 14px; }
+.la-fac-list { display: flex; flex-direction: column; gap: 4px; }
+.la-fac-item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid transparent; border-radius: 6px; background: rgba(255, 255, 255, .03); color: inherit; text-align: left; cursor: pointer; }
+.la-fac-item:hover { background: rgba(255, 255, 255, .07); }
+.la-fac-item.is-active { border-color: rgba(201, 162, 39, .6); background: rgba(201, 162, 39, .1); }
+.la-fac-item-text { display: flex; flex-direction: column; min-width: 0; }
+.la-fac-item-text strong, .la-fac-item-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.la-fac-item-text small { opacity: .7; }
+.la-fac-sheet { display: flex; flex-direction: column; gap: 12px; padding: 12px 14px; border: 1px solid rgba(255, 255, 255, .12); border-radius: 8px; }
+.la-fac-sheet-head { display: flex; align-items: center; gap: 10px; }
+.la-fac-sheet-head .la-input { flex: 1; font-size: 16px; }
+.la-fac-preview.is-big { font-size: 28px; width: 40px; }
+.la-fac-preview.is-big img { width: 36px; height: 36px; }
+.la-fac-sheet-grid { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; align-items: end; }
+.la-fac-link-chip { display: inline-flex; align-items: center; gap: 8px; align-self: flex-start; padding: 4px 6px 4px 10px; border: 1px solid rgba(201, 162, 39, .6); border-radius: 14px; }
+.la-fac-link-chip small { opacity: .7; }
+.la-fac-negatives { display: flex; flex-direction: column; gap: 4px; margin-bottom: 4px; }
+.la-fac-tier { min-width: 22px; padding: 0 4px; border-radius: 8px; background: #b3261e; color: #fff; font-size: 11px; text-align: center; }
+@media (max-width: 720px) {
+  .la-fac-layout { grid-template-columns: 1fr; }
+  .la-fac-sheet-grid { grid-template-columns: 1fr; }
+}
+
+/* Arcos no catálogo de missões: cabeçalho do bloco (título, modo, contador, apagar) e área de soltar. */
+.la-arc-head { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 6px; align-items: center; margin-bottom: 8px; }
+.la-arc-head small { opacity: 0.7; font-size: 11px; white-space: nowrap; }
+.la-arc-group > .la-quest-grid { min-height: 18px; }
+.la-arc-empty { margin: 0 0 4px; font-size: 11px; opacity: 0.7; }
+.la-arc-group.is-drag-over { outline: 1px dashed #ffd200; outline-offset: 2px; }
+
+/* Editor de missão em abas, com rodapé fixo */
+.la-q-tabs { display: flex; gap: 4px; position: sticky; top: -1px; z-index: 2; padding: 4px 0 6px; margin-bottom: 6px; background: #201619; border-bottom: 1px solid #5c433977; }
+.la-q-tabs-btn { flex: 1; padding: 6px 8px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: inherit; opacity: 0.7; cursor: pointer; font: inherit; font-size: 12px; }
+.la-q-tabs-btn:hover { opacity: 1; background: rgba(127, 127, 127, 0.12); }
+.la-q-tabs-btn.is-active { opacity: 1; border-color: currentColor; background: rgba(127, 127, 127, 0.18); }
+.la-q-tab { display: flex; flex-direction: column; gap: 10px; }
+.la-q-tab[hidden] { display: none; }
+.la-q-footer { justify-content: space-between; position: sticky; bottom: -1px; z-index: 2; margin-top: 10px; padding: 8px 0 4px; background: #201619; border-top: 1px solid #5c433977; }

@@ -155,3 +155,8 @@ export async function deliverStartItems(api, quest, actorIds, receipt, saveRecei
   const recipients = [...new Set((actorIds ?? []).filter(Boolean))];
   return deliverItemList(api, quest, quest.startItems, recipients, receipt, saveReceipt, 'start');
 }
+
+/** Escolha de recompensa: entrega só o item escolhido a este personagem (recibo "choice", não duplica). */
+export async function deliverRewardChoice(api, quest, choice, actorId, receipt, saveReceipt) {
+  return deliverItemList(api, quest, [choice], [actorId], receipt, saveReceipt, 'choice');
+}

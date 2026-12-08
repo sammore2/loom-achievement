@@ -4,6 +4,49 @@ import { isQuestItem, itemData, itemQuantity, questItemKey } from './quest-items
 import { actorCanContribute, objectiveAvailableInScene, objectiveProgress } from './quest-rules.js';
 import { achievementScope, effectiveParticipantIds, ownerPlayerIds, recipientsKey } from './recipients.js';
 import { resolveTheme } from './themes.js';
+import { clampReputation, factionRange, factionTierName, isDotScale, reputationLabel } from './quest-reputation.js';
+
+/** Medidor da reputação numa facção: bolinhas na escala pequena (0..5), barra nas demais. */
+export function reputationMeterHtml(value, faction) {
+  const { min, max } = factionRange(faction);
+  const v = clampReputation(value, faction);
+  const color = faction.color ? `background:${escapeHtml(faction.color)};` : '';
+  const aria = `role="meter" aria-label="${escapeHtml(faction.name)}" aria-valuemin="${min}" aria-valuemax="${max}" aria-valuenow="${v}"`;
+  if (isDotScale(faction)) {
+    // Negativo (defeito) acende bolinhas vermelhas; positivo, na cor da facção.
+    const count = Math.max(max, -min, 1);
+    const lit = Math.abs(v);
+    const dots = Array.from({ length: count }, (_, i) => `<span class="la-rep-dot${i < lit ? (v < 0 ? ' is-on is-neg' : ' is-on') : ''}" style="${i < lit && v > 0 ? color : ''}"></span>`).join('');
+    return `<div class="la-rep-dots" ${aria}>${dots}</div>`;
+  }
+  return `<div class="la-rep-bar" ${aria}><span style="width:${((v - min) / (max - min)) * 100}%;${color}"></span></div>`;
+}
+
+/** Selo com o nome do item do nível atual (ex.: -1 → "Banido"), vermelho quando é defeito. */
+export function tierHtml(faction, value) {
+  const name = factionTierName(faction, value);
+  return name ? ` <span class="la-rep-tier${value < 0 ? ' is-neg' : ''}">${escapeHtml(name)}</span>` : '';
+}
+
+/** "7/10 para o próximo nível" nas facções que sobem por pontos. */
+export function reputationProgressHtml(state, actorId, faction) {
+  if (!faction.pointsPerLevel) return '';
+  const points = state.repProgress?.[actorId]?.[faction.id] ?? 0;
+  return `<small class="la-rep-progress">${escapeHtml(t('Reputation.Progress', { points, total: faction.pointsPerLevel }))}</small>`;
+}
+
+/** Reputação do personagem, uma linha por facção (Quest Log e aba da ficha). */
+export function reputationBarsHtml(state, actorId) {
+  return (state.factions ?? []).map((faction) => {
+    const value = state.reputation?.[actorId]?.[faction.id] ?? clampReputation(0, faction);
+    return `
+      <div class="la-rep-row">
+        <div class="la-rep-head"><strong>${escapeHtml(faction.name)}${tierHtml(faction, value)}</strong> <span>${escapeHtml(reputationLabel(value, faction, t))}</span></div>
+        ${reputationMeterHtml(value, faction)}
+        ${reputationProgressHtml(state, actorId, faction)}
+      </div>`;
+  }).join('');
+}
 
 /** Conquistas recebidas, mais recentes primeiro: [{ ach, at }]. */
 function earned(state, scope, personIds) {
@@ -133,7 +176,9 @@ export async function renderQuestItemsSheet(container, {
         <i class="fa-solid fa-scroll"></i>
         <span><strong>${items.length}</strong> ${escapeHtml(t('Sheet.QuestItemsTab'))}</span>
       </div>
-      ${listHtml}`;
+      ${listHtml}
+      <h3 class="la-sheet-title">${escapeHtml(t('Reputation.Title'))}</h3>
+      ${state.factions?.length ? `<div class="la-sheet-rep">${reputationBarsHtml(state, actor.id)}</div>` : `<p class="la-sheet-empty">${escapeHtml(t('Reputation.None'))}</p>`}`;
 
     container.onclick = async (ev) => {
       const useBtn = ev.target.closest('[data-sheet-use-quest]');

@@ -110,7 +110,9 @@
       "RollRecordFailed": "Não foi possível registrar o objetivo da missão.",
       "OfferMessage": "Enviou uma missão para você: {title}",
       "TurnInMessage": "Quer entregar a missão: {title}",
-      "AcceptFailed": "Não foi possível aceitar a missão."
+      "AcceptFailed": "Não foi possível aceitar a missão.",
+      "AbandonMessage": "Quer abandonar a missão: {title}",
+      "RewardChoiceMessage": "Escolheu \"{item}\" para \"{title}\"."
     },
     "Keybind": {
       "Category": "Quests & Achievements",
@@ -179,7 +181,8 @@
         "appearance": "Aparência",
         "live": "Ao vivo",
         "quests": "Missões",
-        "themes": "Banners"
+        "themes": "Banners",
+        "factions": "Facções"
       },
       "Title": "Painel do Mestre"
     },
@@ -190,7 +193,9 @@
       "CharacterCount": "{current}/{target} personagens",
       "Done": "Concluído",
       "Hidden": "Oculto",
-      "Pending": "Pendente"
+      "Pending": "Pendente",
+      "Failed": "Falhou",
+      "Bonus": "Bônus"
     },
     "ObjectiveMode": {
       "actors": "Personagens distintos",
@@ -222,7 +227,8 @@
         "BadQuantity": "A quantidade de itens por personagem deve ficar entre 1 e 99.",
         "NeedCheck": "Adicione um teste do sistema para cada objetivo de rolagem.",
         "NeedQuestItem": "Escolha o item de missão em todo objetivo “Possuir item de missão”.",
-        "NotEnoughParticipants": "Selecione participantes suficientes para os objetivos de grupo."
+        "NotEnoughParticipants": "Selecione participantes suficientes para os objetivos de grupo.",
+        "SelfChain": "Uma missão não pode apontar para ela mesma."
       },
       "Giver": "Quem oferece a missão?",
       "Gold": "Ouro / Moedas",
@@ -288,7 +294,51 @@
       "OfferNeedsAvailable": "Só missões disponíveis podem ser enviadas ou atribuídas.",
       "Sent": "Missão enviada para {n} personagem(ns).",
       "Assigned": "Missão atribuída a {n} personagem(ns).",
-      "AssignNone": "Nenhum personagem foi atribuído (confira os participantes)."
+      "AssignNone": "Nenhum personagem foi atribuído (confira os participantes).",
+      "Sequence": "Sequência",
+      "SequenceHint": "Próxima etapa, pré-requisitos e arco",
+      "NextQuest": "Próxima missão ao concluir",
+      "NextQuestOnFail": "Próxima missão se falhar",
+      "NextMode": "Como chega a próxima",
+      "NextModeOffer": "Oferecer (janela Aceitar/Recusar)",
+      "NextModeAuto": "Automática (já ativa para quem aceitou)",
+      "NextModeNpc": "Pelo NPC (!)",
+      "NextModeGroup": "Só agrupar (sem sequência)",
+      "NextModeHint": "Vale para a etapa seguinte.",
+      "Prereqs": "Pré-requisitos",
+      "PrereqsHint": "O jogador só vê esta missão quando todas estiverem concluídas.",
+      "ArcTitle": "Nome do arco",
+      "ArcTitleHint": "Vazio = título desta missão",
+      "TurnIn": "NPC de entrega",
+      "TurnInHint": "Vazio = o próprio NPC que dá a missão.",
+      "CompletionText": "Texto de conclusão",
+      "SearchQuest": "Buscar missão pelo nome",
+      "OnFail": "Ao falhar",
+      "OnFailRetry": "Tentar de novo",
+      "OnFailContinue": "Objetivo falhou, seguir",
+      "OnFailQuest": "Falhar a missão",
+      "OnFailHint": "Só vale para objetivo de rolagem.",
+      "Deadline": "Prazo",
+      "DeadlineHint": "ex.: até a meia-noite, em 2 sessões",
+      "Reputation": "Reputação ao concluir",
+      "ReputationOnFail": "Reputação ao falhar",
+      "ReputationHint": "Aplicada a cada personagem recompensado ao concluir.",
+      "AddReputation": "Adicionar facção",
+      "NoFactions": "Crie facções na aba Facções primeiro.",
+      "RewardChoices": "Escolha uma recompensa",
+      "RewardChoicesHint": "cada personagem recompensado escolhe 1",
+      "RewardChoiceDrop": "Solte itens aqui (o personagem escolhe 1)",
+      "OptionalHint": "Bônus: não é preciso para concluir a missão",
+      "Arc": "Arco",
+      "ArcPosition": "Arco: {title} · etapa {index}/{total}",
+      "NoArc": "Fora de arco",
+      "ArcOnly": "Arco: {title}",
+      "Tab": {
+        "general": "Geral",
+        "objectives": "Objetivos",
+        "sequence": "Sequência",
+        "rewards": "Recompensas"
+      }
     },
     "QuestItem": {
       "Badge": "Quest Item",
@@ -303,7 +353,11 @@
       "NoneHeld": "Ninguém do grupo tem este item.",
       "UseHint": "Clique para usar.",
       "UseNotHeld": "Só quem tem este item pode usá-lo.",
-      "UseOtherScene": "Use na cena vinculada a esta missão."
+      "UseOtherScene": "Use na cena vinculada a esta missão.",
+      "StartsQuest": "Este item inicia uma missão",
+      "Read": "Ler",
+      "StartsQuestField": "Inicia missão",
+      "NoStartsQuest": "(nenhuma)"
     },
     "QuestLog": {
       "Accept": "Aceitar missão",
@@ -322,7 +376,8 @@
         "all": "Todas",
         "available": "Disponíveis",
         "completed": "Concluídas",
-        "scene": "Nesta cena"
+        "scene": "Nesta cena",
+        "reputation": "Reputação"
       },
       "FiltersLabel": "Filtros do Quest Log",
       "FirstObjective": "Primeiro objetivo",
@@ -344,7 +399,17 @@
       "Sending": "Enviando…",
       "Title": "Quest Log",
       "Track": "Rastrear no HUD",
-      "Untrack": "Parar de rastrear"
+      "Untrack": "Parar de rastrear",
+      "Conclusion": "Conclusão",
+      "Fail": "Falhar missão",
+      "FailConfirm": "Marcar \"{title}\" como falhada? A cadeia segue pelo ramo de falha, se houver.",
+      "FailFailed": "Não foi possível falhar a missão.",
+      "Deadline": "Prazo",
+      "Abandon": "Abandonar missão",
+      "AbandonConfirm": "Abandonar \"{title}\" com {name}?",
+      "AbandonFor": "Abandonar: {name}",
+      "AbandonFailed": "Não foi possível abandonar a missão.",
+      "AbandonSentToast": "Pedido de abandono enviado ao mestre."
     },
     "Reward": {
       "Collection": "Coleção de itens",
@@ -358,7 +423,11 @@
         "NotLibraryItem": "O UUID informado não aponta para um item da Biblioteca."
       },
       "Item": "Item de recompensa",
-      "Library": "Biblioteca"
+      "Library": "Biblioteca",
+      "Choose": "Escolha sua recompensa",
+      "Pending": "Aguardando a escolha: {names}",
+      "Sent": "Escolha enviada.",
+      "Failed": "Não foi possível escolher a recompensa."
     },
     "Roll": {
       "Error": {
@@ -613,7 +682,77 @@
       "ChooseQuestTitle": "Missões deste NPC",
       "ChooseQuest": "Qual missão você quer abrir?",
       "Delivered": "Missão entregue.",
-      "DeliverSent": "Entrega enviada ao mestre."
+      "DeliverSent": "Entrega enviada ao mestre.",
+      "ChooseReward": "Escolher"
+    },
+    "Chain": {
+      "NewStep": "Nova etapa",
+      "Arc": "Arco: {title}",
+      "Locked": "Bloqueada: pré-requisito pendente",
+      "Unknown": "???",
+      "Requires": "Requer: {names}",
+      "State": {
+        "done": "Concluída",
+        "failed": "Falhou",
+        "current": "Atual",
+        "locked": "Futura"
+      }
+    },
+    "Reputation": {
+      "Title": "Reputação",
+      "None": "Nenhuma facção ainda.",
+      "NoCharacter": "Nenhum personagem para mostrar.",
+      "Character": "Personagem",
+      "Banner": "Reputação",
+      "Level": {
+        "hostile": "Hostil",
+        "unfriendly": "Inamistoso",
+        "neutral": "Neutro",
+        "friendly": "Amistoso",
+        "honored": "Honrado",
+        "exalted": "Exaltado"
+      },
+      "Close": "Fechar",
+      "Progress": "{points}/{total} para o próximo nível"
+    },
+    "Factions": {
+      "Title": "Facções",
+      "Add": "Nova facção",
+      "Hint": "Cada facção tem a sua escala. A reputação muda com as recompensas das missões.",
+      "Name": "Nome",
+      "Icon": "Ícone (fa-solid fa-flag) ou imagem",
+      "Color": "Cor",
+      "Remove": "Apagar facção",
+      "RemoveConfirm": "Apagar a facção e a reputação dela de todos os personagens?",
+      "Empty": "Nenhuma facção criada.",
+      "Reputation": "Reputação por personagem",
+      "NewName": "Nova facção",
+      "Min": "Mínimo",
+      "Max": "Máximo",
+      "RangeHint": "Escala desta facção. Ex.: Status 0 a 5 (bolinhas) ou -100 a 100 (níveis).",
+      "LinkItem": "Item positivo (ex.: Status)",
+      "LinkHint": "O addon controla o nível e cria na ficha de quem ganha reputação uma cópia \"Item (Facção)\", sempre com o valor do addon. Nível negativo usa o item negativo. Sem item, a reputação fica só no addon.",
+      "Unlink": "Desassociar",
+      "LinkDrop": "Arraste aqui um item do compêndio ou de uma ficha",
+      "LinkNoValue": "\"{name}\" não tem um valor numérico para usar como reputação.",
+      "Scale": "Escala",
+      "LinkNegative": "Itens negativos (defeitos), um por nível",
+      "PointsPerLevel": "Pontos para subir 1 nível",
+      "PointsPerLevelOff": "vazio = cada ponto é um nível",
+      "PointsPerLevelHint": "Ex.: 10 — as missões dão pontos, e a cada 10 o nível sobe 1. Pontos negativos descem.",
+      "Reset": "Zerar reputação de todos",
+      "ResetConfirm": "Zerar a reputação e o progresso de todos os personagens nesta facção? Os itens desta facção nas fichas vão a 0.",
+      "LinkNegativeDrop": "Arraste o defeito do nível -{level}"
+    },
+    "Arcs": {
+      "Title": "Arcos",
+      "New": "Novo arco",
+      "NewTitle": "Novo arco",
+      "Empty": "Arraste missões para cá.",
+      "NoArc": "Sem arco",
+      "Mode": "Modo",
+      "TitlePlaceholder": "Nome do arco",
+      "Delete": "Apagar arco"
     }
   },
   "loom-achievement": {

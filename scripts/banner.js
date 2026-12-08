@@ -15,7 +15,8 @@ function isImagePath(val) {
   return /\.(png|jpe?g|webp|gif|svg|avif)(\?.*)?$/i.test(val) || val.startsWith('/') || val.startsWith('http');
 }
 
-function renderIconHtml(val) {
+/** Ícone Font Awesome ("fa-solid fa-x") ou caminho de imagem. */
+export function renderIconHtml(val) {
   if (!val) return '<i class="fa-solid fa-trophy"></i>';
   if (isImagePath(val)) return `<img src="${escapeHtml(val)}" alt="" />`;
   if (/^fa[a-z-]*\s+fa-/i.test(val.trim())) return `<i class="${escapeHtml(val.trim())}"></i>`;

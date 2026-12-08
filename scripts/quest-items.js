@@ -1,6 +1,7 @@
 import { escapeHtml } from './banner.js';
 import { t } from './i18n.js';
 import { itemModes } from './quest-rules.js';
+import { questStateFor } from './quest-markers.js';
 
 /** Tipo declarado em addon.json ("itemTypes": ["questItem"]); o Loom grava com o prefixo do addon. */
 export const QUEST_ITEM_TYPE = 'loom-achievement.questItem';
@@ -82,7 +83,7 @@ export function readQuestUseRequest(message, worldId) {
 }
 
 /** Ficha do item de missão. Criada sob demanda porque a classe base só existe dentro do Loom. */
-export function registerQuestItemSheet({ sheets, LoomItemSheet, api, getQuests, isGM }) {
+export function registerQuestItemSheet({ sheets, LoomItemSheet, api, getQuests, isGM, getViewer = () => ({}), onOpenQuest }) {
   if (!sheets?.catalog || typeof LoomItemSheet !== 'function') return;
 
   class QuestItemSheet extends LoomItemSheet {
@@ -94,6 +95,10 @@ export function registerQuestItemSheet({ sheets, LoomItemSheet, api, getQuests, 
       const quests = getQuests().filter((quest) => quest.requirements?.some((objective) =>
         itemModes.has(objective.mode) && objective.itemKey === questItemKey(item)));
       const disabled = editable ? '' : 'disabled';
+      // Item que inicia missão: a faixa só aparece para o jogador enquanto a missão está disponível para ele.
+      const startQuest = data.startsQuestId ? getQuests().find((quest) => quest.id === data.startsQuestId) : null;
+      const showStart = Boolean(startQuest) && !isGM() && questStateFor(startQuest, getViewer()) === 'available';
+      const questOptions = getQuests().map((quest) => `<option value="${escapeHtml(quest.id)}" ${quest.id === data.startsQuestId ? 'selected' : ''}>${escapeHtml(quest.title)}</option>`).join('');
       return `
         <div class="la-qi-sheet">
           <header class="la-qi-head">
@@ -103,6 +108,7 @@ export function registerQuestItemSheet({ sheets, LoomItemSheet, api, getQuests, 
               <span class="la-qi-badge"><i class="fa-solid fa-scroll" aria-hidden="true"></i> ${t('QuestItem.Badge')}</span>
             </div>
           </header>
+          ${showStart ? `<div class="la-qi-start"><span>${t('QuestItem.StartsQuest')}: <strong>${escapeHtml(startQuest.title)}</strong></span><button type="button" class="la-btn" data-qi-start="${escapeHtml(startQuest.id)}">${t('QuestItem.Read')}</button></div>` : ''}
           <div class="la-qi-row">
             <label class="la-field">${t('QuestItem.Quantity')}
               <input class="la-input" type="number" min="1" max="999" data-qi-field="quantity" value="${itemQuantity(item)}" ${disabled}>
@@ -111,6 +117,9 @@ export function registerQuestItemSheet({ sheets, LoomItemSheet, api, getQuests, 
               <input type="checkbox" data-qi-field="consumeOnComplete" ${data.consumeOnComplete ? 'checked' : ''} ${disabled}>
               ${t('QuestItem.Consume')}
             </label>
+            ${isGM() ? `<label class="la-field">${t('QuestItem.StartsQuestField')}
+              <select class="la-input" data-qi-field="startsQuestId" ${disabled}><option value="">${t('QuestItem.NoStartsQuest')}</option>${questOptions}</select>
+            </label>` : ''}
           </div>
           <label class="la-field">${t('QuestItem.Description')}
             <textarea class="la-input la-qi-desc" rows="6" data-qi-field="description" ${disabled}>${escapeHtml(data.description || '')}</textarea>
@@ -131,6 +140,10 @@ export function registerQuestItemSheet({ sheets, LoomItemSheet, api, getQuests, 
       body.addEventListener('change', (event) => {
         const field = event.target.closest('[data-qi-field]');
         if (field && this.isEditable) this._saveField(field).catch((error) => console.error('[loom-achievement] Falha ao salvar item de missão:', error));
+      });
+      body.addEventListener('click', (event) => {
+        const button = event.target.closest('[data-qi-start]');
+        if (button) onOpenQuest?.(getQuests().find((quest) => quest.id === button.dataset.qiStart));
       });
     }
 
@@ -219,7 +232,7 @@ export function createQuestItemTracker({ store, getActors, readInventory, isGM, 
   };
 }
 
-function hasPlayerOwner(actor) {
+export function hasPlayerOwner(actor) {
   let ownership = actor?.ownership;
   if (typeof ownership === 'string') {
     try { ownership = JSON.parse(ownership); } catch { return false; }

@@ -1,11 +1,14 @@
 import { options, t } from './i18n.js';
-import { BaseWindow, showToast } from '/_loom/sdk/index.js';
+import { BaseWindow, showConfirm, showToast } from '/_loom/sdk/index.js';
 import { escapeHtml } from './banner.js';
 import { uid } from './store.js';
 import { achievementQuestIds, acceptedActorIds, actorQuestView, effectiveParticipantIds, isQuestVisibleToViewer, questAudience, viewerQuest } from './recipients.js';
 import { actorCanContribute, groupModes, objectiveAvailableInScene, objectiveProgress } from './quest-rules.js';
 import { checkLabel, questSystemId, rollQuestCheck } from './quest-system-rolls.js';
 import { applyQuestAppearance } from './themes.js';
+import { arcRows, pendingPrereqs, prereqsMet } from './quest-chain.js';
+import { formatDelta } from './quest-reputation.js';
+import { reputationBarsHtml } from './sheet-tab.js';
 
 export const QUEST_LOG_WINDOW_ID = 'loom-achievement-questlog';
 
@@ -23,7 +26,7 @@ const CATEGORY_GROUPS = options([
   ['personal', 'Category.personal']
 ]);
 
-const FILTER_ICONS = { active: 'fa-fire', available: 'fa-thumbtack', completed: 'fa-check', all: 'fa-book-open', scene: 'fa-map-location-dot' };
+const FILTER_ICONS = { active: 'fa-fire', available: 'fa-thumbtack', completed: 'fa-check', all: 'fa-book-open', scene: 'fa-map-location-dot', reputation: 'fa-handshake' };
 const QUEST_FILTERS = options(Object.keys(FILTER_ICONS).map((id) => [id, `QuestLog.Filter.${id}`]))
   .map((filter) => ({ get id() { return filter.id; }, get label() { return filter.label; }, icon: FILTER_ICONS[filter.id] }));
 
@@ -72,6 +75,7 @@ export class QuestLogWindow extends BaseWindow {
     this.selectedQuestId = null;
     this.collapsedGroups = new Set();
     this.pendingAcceptances = new Set();
+    this.repActorId = null;
   }
 
   get ctx() {
@@ -132,7 +136,9 @@ export class QuestLogWindow extends BaseWindow {
     const gm = this.ctx.isGM();
     const viewer = this._viewer(store.state);
     const sceneLinks = store.state.sceneQuests?.[this.ctx.getStageId?.()] ?? {};
-    const allQuests = (store.state.quests || []).filter((q) => gm || isQuestVisibleToViewer(q, viewer));
+    const quests = store.state.quests || [];
+    // Jogador não vê oferta com pré-requisito pendente (o mestre vê, com cadeado).
+    const allQuests = quests.filter((q) => gm || (isQuestVisibleToViewer(q, viewer) && (q.status !== 'available' || prereqsMet(q, quests))));
     for (const questId of this.pendingAcceptances) {
       const accepted = allQuests.find((q) => q.id === questId && q.status === 'active');
       if (!accepted) continue;
@@ -147,23 +153,28 @@ export class QuestLogWindow extends BaseWindow {
         ? allQuests.filter((q) => Object.hasOwn(sceneLinks, q.id))
         : allQuests.filter((q) => (q.status || 'active') === this.filterStatus);
 
-    if (!filtered.some((q) => q.id === this.selectedQuestId)) {
-      this.selectedQuestId = filtered[0]?.id ?? null;
+    const rows = arcRows(filtered, quests, store.state.arcs);
+    const selectable = (row) => row.members.includes(this.selectedQuestId)
+      || Boolean(row.chain?.steps.some((step) => step.quest.id === this.selectedQuestId && allQuests.includes(step.quest)));
+    if (!rows.some(selectable)) {
+      this.selectedQuestId = rows[0]?.quest.id ?? null;
     }
 
     const selected = allQuests.find((q) => q.id === this.selectedQuestId) || null;
     const previousShell = body.querySelector('.la-questlog-shell');
     const leftScroll = previousShell?.dataset.filter === this.filterStatus
-      ? previousShell.querySelector('.la-ql-left').scrollTop
+      ? previousShell.querySelector('.la-ql-left')?.scrollTop ?? 0
       : 0;
     const rightScroll = previousShell?.dataset.quest === (selected?.id ?? '')
-      ? previousShell.querySelector('.la-ql-right').scrollTop
+      ? previousShell.querySelector('.la-ql-right')?.scrollTop ?? 0
       : 0;
 
-    const treeHtml = this._renderLeftTree(filtered);
+    const reputationMode = this.filterStatus === 'reputation';
+    const treeHtml = this._renderLeftTree(rows, quests, gm);
     const detailHtml = selected
       ? this._renderRightParchment(selected, store.state, gm, sceneLinks[selected.id] ?? [])
       : `<p class="la-ql-empty">${t('QuestLog.NoneSelected')}</p>`;
+    const abandonHtml = selected?.status === 'active' ? this._abandonButtons(selected, viewer) : '';
 
     const tracked = selected ? isQuestTracked(selected.id) : false;
 
@@ -177,6 +188,10 @@ export class QuestLogWindow extends BaseWindow {
             </button>`).join('')}
         </nav>
 
+        ${reputationMode ? `
+        <div class="la-ql-panes la-ql-panes-rep">
+          <div class="la-ql-rep" role="region" aria-label="${t('QuestLog.Filter.reputation')}">${this._renderReputation(store.state, gm, viewer)}</div>
+        </div>` : `
         <div class="la-ql-panes">
           <div class="la-ql-index">
             <div class="la-ql-left" role="region" aria-label="${t('QuestLog.ListLabel')}" tabindex="0">${treeHtml}</div>
@@ -191,8 +206,12 @@ export class QuestLogWindow extends BaseWindow {
                 ${selected ? `
                   <button type="button" class="la-ql-footer-btn" data-ql-track="${escapeHtml(selected.id)}">${tracked ? t('QuestLog.Untrack') : t('QuestLog.Track')}</button>
                 ` : ''}
+                ${abandonHtml}
                 ${gm && selected ? `
                   <button type="button" class="la-ql-footer-btn is-secondary" data-ql-edit="${escapeHtml(selected.id)}"><i class="fa-solid fa-pen"></i> ${t('QuestLog.Edit')}</button>
+                ` : ''}
+                ${gm && selected?.status === 'active' ? `
+                  <button type="button" class="la-ql-footer-btn is-secondary" data-ql-fail="${escapeHtml(selected.id)}"><i class="fa-solid fa-skull"></i> ${t('QuestLog.Fail')}</button>
                 ` : ''}
                 ${gm ? `
                   <button type="button" class="la-ql-footer-btn is-secondary" data-ql-action="add"><i class="fa-solid fa-plus"></i> ${t('QuestLog.NewQuest')}</button>
@@ -202,36 +221,79 @@ export class QuestLogWindow extends BaseWindow {
             ` : ''}
           </div>
           <div class="la-ql-right" role="region" aria-label="${t('QuestLog.DetailsLabel')}" tabindex="0">${detailHtml}</div>
-        </div>
+        </div>`}
       </div>
     `;
 
-    body.querySelector('.la-ql-left').scrollTop = leftScroll;
-    body.querySelector('.la-ql-right').scrollTop = rightScroll;
+    if (!reputationMode) {
+      body.querySelector('.la-ql-left').scrollTop = leftScroll;
+      body.querySelector('.la-ql-right').scrollTop = rightScroll;
+    }
     this._bindEvents(body);
   }
 
-  _renderLeftTree(quests) {
-    if (!quests.length) {
+  /** Aba "Reputação": uma barra por facção. Jogador vê todos os seus personagens; o mestre escolhe um. */
+  _renderReputation(state, gm, viewer) {
+    const factions = state.factions ?? [];
+    if (!factions.length) return `<p class="la-ql-empty">${t('Reputation.None')}</p>`;
+    const candidates = viewer.actors.filter((actor) => (!viewer.groupActorType || actor.type !== viewer.groupActorType)
+      && (gm || actorCanContribute(actor, viewer.userId)));
+    if (!candidates.length) return `<p class="la-ql-empty">${t('Reputation.NoCharacter')}</p>`;
+    const picked = candidates.find((actor) => actor.id === this.repActorId) ?? candidates[0];
+    this.repActorId = picked.id;
+    const shown = gm ? [picked] : candidates;
+    const picker = gm
+      ? `<label class="la-field">${t('Reputation.Character')}
+          <input class="la-input" type="search" list="la-ql-rep-actors" data-ql-rep-actor value="${escapeHtml(picked.name)}" placeholder="${t('Reputation.Character')}" autocomplete="off">
+          <datalist id="la-ql-rep-actors">${candidates.map((actor) => `<option value="${escapeHtml(actor.name)}"></option>`).join('')}</datalist>
+        </label>`
+      : '';
+    const sections = shown.map((actor) => `
+      <section class="la-rep-actor">
+        ${gm ? '' : `<h3 class="la-ql-parchment-section">${escapeHtml(actor.name)}</h3>`}
+        ${reputationBarsHtml(state, actor.id)}
+      </section>`).join('');
+    return `<h2 class="la-ql-parchment-title">${t('Reputation.Title')}</h2>${picker}${sections}`;
+  }
+
+  /** Botões "Abandonar" por personagem que aceitou a missão: o próprio jogador, ou qualquer um para o mestre. */
+  _abandonButtons(quest, viewer) {
+    return (quest.acceptedBy ?? [])
+      .filter((entry) => entry.actorId && (this.ctx.isGM()
+        || viewer.actors.some((actor) => actor.id === entry.actorId && actorCanContribute(actor, viewer.userId))))
+      .map((entry) => {
+        const name = viewer.actors.find((actor) => actor.id === entry.actorId)?.name ?? entry.actorId;
+        return `<button type="button" class="la-ql-footer-btn is-secondary" data-ql-abandon="${escapeHtml(quest.id)}" data-actor="${escapeHtml(entry.actorId)}"><i class="fa-solid fa-door-open"></i> ${t('QuestLog.AbandonFor', { name: escapeHtml(name) })}</button>`;
+      })
+      .join('');
+  }
+
+  /** Lista da esquerda: `rows` = arcRows (um arco vira uma linha, com o selo "n/total"). */
+  _renderLeftTree(rows, quests, gm) {
+    if (!rows.length) {
       return `<p class="la-ql-empty">${t('QuestLog.EmptyFilter')}</p>`;
     }
 
     return CATEGORY_GROUPS.map((grp) => {
-      const items = quests.filter((q) => (q.category || 'main') === grp.id);
+      const items = rows.filter((row) => (row.quest.category || 'main') === grp.id);
       if (!items.length) return '';
       const collapsed = this.collapsedGroups.has(grp.id);
 
-      const rows = collapsed
+      const html = collapsed
         ? ''
         : items
-            .map((q) => {
-              const selected = q.id === this.selectedQuestId;
+            .map(({ quest: q, chain, members }) => {
+              if (chain) return this._renderArcTree(chain, gm);
+              const selected = members.includes(this.selectedQuestId);
               const tracked = isQuestTracked(q.id);
-              const mark = q.status === 'completed'
-                ? '<i class="fa-solid fa-check"></i>'
-                : tracked
-                  ? '<i class="fa-solid fa-circle" style="font-size:6px;"></i>'
-                  : '';
+              const locked = gm && pendingPrereqs(q, quests).length > 0;
+              const mark = locked
+                ? `<i class="fa-solid fa-lock" aria-label="${escapeHtml(t('Chain.Locked'))}"></i>`
+                : q.status === 'completed'
+                  ? '<i class="fa-solid fa-check"></i>'
+                  : tracked
+                    ? '<i class="fa-solid fa-circle" style="font-size:6px;"></i>'
+                    : '';
               return `
                 <button type="button" class="la-ql-tree-item" data-ql-select="${q.id}" aria-current="${selected}">
                   <i class="fa-solid fa-scroll la-ql-scroll-icon" aria-hidden="true"></i>
@@ -248,15 +310,56 @@ export class QuestLogWindow extends BaseWindow {
             <span>${grp.label}</span>
             <i class="fa-solid ${collapsed ? 'fa-chevron-right' : 'fa-chevron-down'}" aria-hidden="true"></i>
           </button>
-          ${rows}
+          ${html}
         </div>
       `;
     }).join('');
   }
 
+  /** Bloco "Arco: <título>" com a trilha: ✓ feitas, ✗ falhadas, ● atual, 🔒 futuras ("???" para o jogador). */
+  /**
+   * Arco na lista: cabeçalho "Ato 1  2/5" que abre e fecha, com as etapas embaixo (✓ feitas, ✗ falhadas, ● atual,
+   * 🔒 futuras). Jogador vê "???" nas etapas futuras ou ocultas e não pode abri-las.
+   */
+  _renderArcTree(chain, gm) {
+    this.collapsedArcs ??= new Set();
+    const collapsed = this.collapsedArcs.has(chain.rootId);
+    const steps = collapsed ? '' : chain.steps.map(({ quest, state }) => {
+      if (chain.group) {
+        // Só agrupar: pasta comum, sem etapa, cadeado nem "???".
+        const icon = { completed: 'fa-check', failed: 'fa-xmark' }[quest.status] ?? 'fa-scroll';
+        return `<button type="button" class="la-ql-tree-item la-arc-step" data-ql-select="${escapeHtml(quest.id)}"
+            aria-current="${quest.id === this.selectedQuestId}"><i class="fa-solid ${icon} la-arc-icon" aria-hidden="true"></i><span class="la-ql-tree-title">${escapeHtml(quest.title)}</span></button>`;
+      }
+      const hidden = !gm && (state === 'locked' || quest.status === 'hidden');
+      const name = hidden ? t('Chain.Unknown') : quest.title;
+      const icon = { done: 'fa-check', failed: 'fa-xmark', current: 'fa-circle-dot', locked: 'fa-lock' }[state];
+      const label = `${t(`Chain.State.${state}`)}: ${name}`;
+      const inner = `<i class="fa-solid ${icon} la-arc-icon" aria-hidden="true"></i><span class="la-ql-tree-title">${escapeHtml(name)}</span>`;
+      return hidden
+        ? `<div class="la-ql-tree-item la-arc-step is-${state}" aria-label="${escapeHtml(label)}">${inner}</div>`
+        : `<button type="button" class="la-ql-tree-item la-arc-step is-${state}" data-ql-select="${escapeHtml(quest.id)}"
+            aria-current="${quest.id === this.selectedQuestId}" aria-label="${escapeHtml(label)}">${inner}</button>`;
+    }).join('');
+    return `
+      <div class="la-arc-tree">
+        <button type="button" class="la-ql-tree-item la-arc-head" data-ql-arc="${escapeHtml(chain.rootId)}" aria-expanded="${!collapsed}">
+          <i class="fa-solid ${collapsed ? 'fa-chevron-right' : 'fa-chevron-down'} la-ql-scroll-icon" aria-hidden="true"></i>
+          <span class="la-ql-tree-title">${escapeHtml(chain.title)}</span>
+          ${chain.group ? '' : `<span class="la-ql-arc-badge">${chain.index + 1}/${chain.total}</span>`}
+        </button>
+        ${steps ? `<div class="la-arc-steps">${steps}</div>` : ''}
+      </div>`;
+  }
+
   _renderRightParchment(q, state, gm, sceneObjectives) {
     q = viewerQuest(q, this._viewer(state));
     const viewer = this._viewer(state);
+    const quests = state.quests || [];
+    const blocked = gm ? pendingPrereqs(q, quests) : [];
+    const requiresHtml = blocked.length
+      ? `<p class="la-quest-audience">${t('Chain.Requires', { names: escapeHtml(blocked.map((entry) => entry.title).join(', ')) })}</p>`
+      : '';
     const members = effectiveParticipantIds(q, viewer);
     const audience = gm ? questAudience(q, viewer) : null;
     const audienceText = audience && (audience.tooltip || audience.badge);
@@ -282,10 +385,11 @@ export class QuestLogWindow extends BaseWindow {
             const hasNativeCheck = q.status === 'active' && !done && Boolean(systemId)
               && r.checks?.some((check) => check.systemId === systemId)
               && objectiveAvailableInScene(state.sceneQuests, this.ctx.getStageId?.(), q.id, r.id);
+            const failed = Boolean(r.failed);
             return `
-              <li class="la-ql-obj-row ${done ? 'is-done' : ''} ${sceneObjectives.includes(r.id) ? 'is-in-scene' : ''}">
-                <span class="la-req-box" role="img" aria-label="${done ? t('Objective.Done') : t('Objective.Pending')}"></span>
-                <span class="la-ql-obj-text">${escapeHtml(r.label)} ${group ? `(${t('Objective.CharacterCount', { current, target })})` : target > 1 ? `(${current}/${target})` : ''}</span>
+              <li class="la-ql-obj-row ${done && !failed ? 'is-done' : ''} ${failed ? 'is-failed' : ''} ${sceneObjectives.includes(r.id) ? 'is-in-scene' : ''} ${r.optional ? 'is-optional' : ''}">
+                <span class="la-req-box" role="img" aria-label="${failed ? t('Objective.Failed') : done ? t('Objective.Done') : t('Objective.Pending')}"></span>
+                <span class="la-ql-obj-text">${escapeHtml(r.label)} ${group ? `(${t('Objective.CharacterCount', { current, target })})` : target > 1 ? `(${current}/${target})` : ''}${failed ? ` <span class="la-ql-obj-failed">✗ ${t('Objective.Failed')}</span>` : ''}${r.optional ? ` <span class="la-ql-bonus-badge">${t('Objective.Bonus')}</span>` : ''}</span>
                 ${gmControls}
                 ${hasNativeCheck ? `<button type="button" class="la-ql-footer-btn is-secondary la-ql-roll-check"
                   data-ql-roll="${escapeHtml(r.id)}" data-qid="${escapeHtml(q.id)}"><i class="fa-solid fa-dice" aria-hidden="true"></i> ${t('QuestLog.RollTest')}</button>` : ''}
@@ -298,7 +402,19 @@ export class QuestLogWindow extends BaseWindow {
     const linkedAchs = (state.achievements || []).filter((a) => achievementQuestIds(a.link).includes(q.id));
     const rw = q.rewards || {};
     const rewardItems = Array.isArray(rw.items) ? rw.items : [];
-    const hasRewards = linkedAchs.length || rewardItems.length || Number(rw.gold) > 0 || Number(rw.xp) > 0;
+    const repChips = (q.reputation ?? []).map((delta) => `<span class="la-ql-reward-chip"><i class="fa-solid fa-handshake"></i> ${escapeHtml(formatDelta(delta.amount))} ${escapeHtml(state.factions?.find((faction) => faction.id === delta.factionId)?.name ?? delta.factionId)}</span>`).join('');
+    const hasRewards = linkedAchs.length || rewardItems.length || Number(rw.gold) > 0 || Number(rw.xp) > 0 || repChips;
+    // Escolha de recompensa: o jogador escolhe pelo botão; o mestre só vê quem falta.
+    const choiceItems = q.rewardChoices ?? [];
+    const pending = q.rewardChoicePending ?? [];
+    const ownPending = pending.filter((id) => viewer.actors.some((actor) => actor.id === id && actorCanContribute(actor, viewer.userId)));
+    const choicesHtml = !choiceItems.length || !pending.length ? ''
+      : gm
+        ? `<h3 class="la-ql-parchment-section">${t('Reward.Choose')}</h3><p class="la-quest-audience">${t('Reward.Pending', { names: escapeHtml(pending.map((id) => viewer.actors.find((actor) => actor.id === id)?.name ?? id).join(', ')) })}</p>`
+        : ownPending.length
+          ? `<h3 class="la-ql-parchment-section">${t('Reward.Choose')}</h3>
+            <div class="la-ql-rewards">${choiceItems.map((item, index) => `<button type="button" class="la-ql-reward-chip is-choice" data-ql-choose="${index}" data-qid="${escapeHtml(q.id)}" data-actor="${escapeHtml(ownPending[0])}">${item.icon ? `<img src="${escapeHtml(item.icon)}" alt="" style="width:18px;height:18px;object-fit:cover;border-radius:3px;" />` : '<i class="fa-solid fa-gift"></i>'} ${escapeHtml(item.name || item.id)}</button>`).join('')}</div>`
+          : '';
     const rewardsHtml = hasRewards
       ? `
         <h3 class="la-ql-parchment-section">${t('QuestLog.Rewards')}</h3>
@@ -306,6 +422,7 @@ export class QuestLogWindow extends BaseWindow {
           ${Number(rw.gold) > 0 ? `<span class="la-ql-reward-chip"><i class="fa-solid fa-coins"></i> ${t('QuestLog.Gold', { n: Number(rw.gold) })}</span>` : ''}
           ${Number(rw.xp) > 0 ? `<span class="la-ql-reward-chip"><i class="fa-solid fa-star"></i> ${Number(rw.xp)} XP</span>` : ''}
           ${rewardItems.map((it) => `<span class="la-ql-reward-chip">${it.icon ? `<img src="${escapeHtml(it.icon)}" alt="" style="width:18px;height:18px;object-fit:cover;border-radius:3px;" />` : '<i class="fa-solid fa-box-open"></i>'} ${Number(it.quantity) > 1 ? `${Number(it.quantity)}× ` : ''}${escapeHtml(it.name)}</span>`).join('')}
+          ${repChips}
           ${linkedAchs.map((a) => `<span class="la-ql-reward-chip"><i class="fa-solid fa-trophy"></i> ${escapeHtml(a.title)}</span>`).join('')}
         </div>
       `
@@ -316,6 +433,8 @@ export class QuestLogWindow extends BaseWindow {
       ${ORNAMENT_FLOURISH_SVG}
       ${q.giverName ? `<p class="la-quest-giver">${t('QuestLog.OfferedBy', { name: `<strong>${escapeHtml(q.giverName)}</strong>` })}</p>` : ''}
       ${audienceText ? `<p class="la-quest-audience">${t('Party.Audience', { names: escapeHtml(audienceText) })}</p>` : ''}
+      ${requiresHtml}
+      ${q.deadline ? `<p class="la-ql-deadline"><i class="fa-solid fa-hourglass-half" aria-hidden="true"></i> ${t('QuestLog.Deadline')}: ${escapeHtml(q.deadline)}</p>` : ''}
       <h3 class="la-ql-parchment-section">${t('QuestLog.Objectives')}</h3>
       <ul class="la-ql-obj-list">${reqsHtml}</ul>
       ${
@@ -326,6 +445,10 @@ export class QuestLogWindow extends BaseWindow {
       `
           : ''
       }
+      ${q.status === 'completed' && q.completionText
+        ? `<h3 class="la-ql-parchment-section">${t('QuestLog.Conclusion')}</h3><div class="la-ql-parchment-text">${escapeHtml(q.completionText)}</div>`
+        : ''}
+      ${choicesHtml}
       ${rewardsHtml}
     `;
   }
@@ -333,10 +456,30 @@ export class QuestLogWindow extends BaseWindow {
   _bindEvents(body) {
     const store = this.ctx.store;
 
+    body.onchange = (ev) => {
+      const picker = ev.target.closest?.('[data-ql-rep-actor]');
+      if (!picker) return;
+      // Busca por nome (datalist): nome que não casa com ninguém mantém o personagem atual.
+      const query = picker.value.trim().toLowerCase();
+      const actor = this._viewer(store.state).actors.find((entry) => entry.name.toLowerCase() === query);
+      if (actor) this.repActorId = actor.id;
+      this._renderContent();
+    };
+
     body.onclick = async (ev) => {
       const filterBtn = ev.target.closest('[data-ql-filter]');
       if (filterBtn) {
         this.filterStatus = filterBtn.dataset.qlFilter;
+        this._renderContent();
+        return;
+      }
+
+      const arcBtn = ev.target.closest('[data-ql-arc]');
+      if (arcBtn) {
+        this.collapsedArcs ??= new Set();
+        const id = arcBtn.dataset.qlArc;
+        if (this.collapsedArcs.has(id)) this.collapsedArcs.delete(id);
+        else this.collapsedArcs.add(id);
         this._renderContent();
         return;
       }
@@ -403,6 +546,33 @@ export class QuestLogWindow extends BaseWindow {
         return;
       }
 
+      const abandonBtn = ev.target.closest('[data-ql-abandon]');
+      if (abandonBtn) {
+        const quest = store.state.quests.find((entry) => entry.id === abandonBtn.dataset.qlAbandon);
+        const name = this._viewer(store.state).actors.find((actor) => actor.id === abandonBtn.dataset.actor)?.name ?? '';
+        if (!quest || !await showConfirm(t('QuestLog.Abandon'), t('QuestLog.AbandonConfirm', { name, title: quest.title }))) return;
+        try {
+          await this.ctx.abandonQuest(quest.id, abandonBtn.dataset.actor);
+        } catch (error) {
+          showToast(error.message || t('QuestLog.AbandonFailed'), 'error');
+        }
+        this._renderContent();
+        return;
+      }
+
+      const chooseBtn = ev.target.closest('[data-ql-choose]');
+      if (chooseBtn) {
+        chooseBtn.disabled = true;
+        try {
+          await this.ctx.chooseReward(chooseBtn.dataset.qid, Number(chooseBtn.dataset.qlChoose), chooseBtn.dataset.actor);
+          showToast(t('Reward.Sent'), 'info');
+        } catch (error) {
+          showToast(error.message || t('Reward.Failed'), 'error');
+        }
+        this._renderContent();
+        return;
+      }
+
       const reqBtn = ev.target.closest('[data-ql-req]');
       if (reqBtn) {
         if (!this.ctx.isGM()) return;
@@ -410,6 +580,20 @@ export class QuestLogWindow extends BaseWindow {
           await store.updateObjective(reqBtn.dataset.qid, reqBtn.dataset.rid, reqBtn.dataset.qlReq);
         } catch (error) {
           showToast(error.message || t('QuestLog.ObjectiveFailed'), 'error');
+        }
+        this._renderContent();
+        return;
+      }
+
+      const failBtn = ev.target.closest('[data-ql-fail]');
+      if (failBtn) {
+        if (!this.ctx.isGM()) return;
+        const quest = store.state.quests.find((entry) => entry.id === failBtn.dataset.qlFail);
+        if (!quest || !await showConfirm(t('QuestLog.Fail'), t('QuestLog.FailConfirm', { title: quest.title }))) return;
+        try {
+          await store.failQuest(quest.id);
+        } catch (error) {
+          showToast(error.message || t('QuestLog.FailFailed'), 'error');
         }
         this._renderContent();
         return;

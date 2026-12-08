@@ -1,5 +1,6 @@
-import { actorCanContribute, objectiveProgress } from './quest-rules.js';
+import { actorCanContribute, objectiveProgress, requiredObjectives } from './quest-rules.js';
 import { acceptedActorIds, effectiveParticipantIds, isQuestVisibleToViewer, viewerQuest } from './recipients.js';
+import { prereqsMet } from './quest-chain.js';
 
 // Chave do marcador de NPC no engine (Loom.markers.set(chave, actorId, marcador)).
 export const QUEST_MARKER_KEY = 'loom-achievement.quest';
@@ -13,7 +14,7 @@ const STYLES = {
 const PRIORITY = ['ready', 'available', 'progress'];
 
 export function isQuestReady(quest, viewer = null) {
-  const objectives = quest.requirements ?? [];
+  const objectives = requiredObjectives(quest);
   const members = viewer ? effectiveParticipantIds(quest, viewer) : null;
   return quest.status === 'active' && objectives.length > 0 && objectives.every((r) => objectiveProgress(quest, r, members).done);
 }
@@ -21,14 +22,16 @@ export function isQuestReady(quest, viewer = null) {
 /**
  * Estado da missão para este cliente:
  * 'available' = posso aceitar; 'progress' = aceita por mim e em andamento; 'ready' = pronta para entregar; null = nada.
- * Jogador só vê missão disponível que pode pegar (participantes vazios = qualquer um).
+ * Jogador só vê missão disponível que pode pegar (participantes vazios = qualquer um) e cujos pré-requisitos
+ * estão concluídos (`viewer.quests`).
  */
 export function questStateFor(quest, viewer = {}) {
-  const { userId = '', isGM = false, actors = [] } = viewer;
+  const { userId = '', isGM = false, actors = [], quests = [] } = viewer;
   // `perActor` ativa: quem ainda não aceitou pode aceitar; quem aceitou vê o próprio andamento.
   const pendingForMe = quest.perActor && quest.status === 'active' && !isGM
     && !acceptedActorIds(quest).some((id) => actors.some((a) => a.id === id && actorCanContribute(a, userId)));
   if (quest.status === 'available' || pendingForMe) {
+    if (!isGM && !prereqsMet(quest, quests)) return null;
     const members = effectiveParticipantIds(quest, viewer);
     const canTake = isGM || !members.length
       || actors.some((actor) => members.includes(actor.id) && actorCanContribute(actor, userId));
@@ -42,16 +45,18 @@ export function questStateFor(quest, viewer = {}) {
 }
 
 /**
- * NPC (giver) → { glyph, color, state, title, entries } para este cliente. NPC sem nada aplicável não entra no mapa.
+ * NPC → { glyph, color, state, title, entries } para este cliente. NPC sem nada aplicável não entra no mapa.
+ * Missão pronta vai para o NPC de entrega (`turnInActorId`), ou o dador se não houver; as demais, para o dador.
  * `entries` = [{ quest, state }] das missões que esse NPC oferece a este cliente.
  */
 export function npcQuestMarkers(quests, viewer = {}) {
   const byNpc = new Map();
   for (const quest of quests) {
-    if (!quest.giverActorId) continue;
     const state = questStateFor(quest, viewer);
     if (!state) continue;
-    byNpc.set(quest.giverActorId, [...(byNpc.get(quest.giverActorId) ?? []), { quest, state }]);
+    const npcId = state === 'ready' ? (quest.turnInActorId || quest.giverActorId) : quest.giverActorId;
+    if (!npcId) continue;
+    byNpc.set(npcId, [...(byNpc.get(npcId) ?? []), { quest, state }]);
   }
   const markers = new Map();
   for (const [npcId, entries] of byNpc) {

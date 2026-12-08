@@ -16,19 +16,24 @@ import { AchievementStore, MODULE_ID } from './scripts/store.js';
 import { renderSceneQuests } from './scripts/quest-scenes.js';
 import { mountQuestShortcut } from './scripts/quest-sidebar.js';
 import {
-  makeQuestAcceptRequest, makeQuestOffer, makeQuestTurnIn, QUEST_ACCEPT_SCOPE, questOfferId, readQuestAcceptRequest,
-  readQuestOffer, readQuestTurnIn
+  makeQuestAbandon, makeQuestAcceptRequest, makeQuestOffer, makeQuestTurnIn, makeRewardChoice, QUEST_ACCEPT_SCOPE, questOfferId,
+  readQuestAbandon, readQuestAcceptRequest, readQuestOffer, readQuestTurnIn, readRewardChoice
 } from './scripts/quest-acceptance.js';
 import { actorCanContribute } from './scripts/quest-rules.js';
+import {
+  FACTION_ITEM_FLAG, factionItemKey, factionItemPlan, formatDelta, reputationChanges, writeLinkedData
+} from './scripts/quest-reputation.js';
 import { effectiveParticipantIds, isQuestVisibleToViewer } from './scripts/recipients.js';
 import { isQuestReady, npcQuestMarkers, QUEST_MARKER_KEY, questStateFor, sceneOfferQuests } from './scripts/quest-markers.js';
+import { isChainStep } from './scripts/quest-chain.js';
 import { openQuestOffer, pickAcceptingCharacter, pickNpcQuest } from './scripts/quest-offer.js';
 import { loadStrings, t } from './scripts/i18n.js';
 import {
-  consumeQuestItems, createQuestItemTracker, holderFor, isQuestItem, itemData, planConsumeOne, QUEST_USE_SCOPE,
+  consumeQuestItems, createQuestItemTracker, holderFor, isQuestItem, isStartGrantOf, itemData, planConsumeOne, QUEST_USE_SCOPE,
   questItemKey, readQuestUseRequest, registerQuestItemSheet
 } from './scripts/quest-items.js';
 import { renderAchievementSheet, renderQuestItemsSheet } from './scripts/sheet-tab.js';
+import { resolveRewardItem } from './scripts/quest-rewards.js';
 
 // Jogador = quem não é GM (conquistas "do jogador" vão para ele, não para o GM).
 function isPlayerId(userId) {
@@ -133,6 +138,8 @@ async function boot() {
     onStateChange: (state) => {
       hud.render(state);
       syncQuestMarkers();
+      announceChainSteps(state);
+      announceReputation(state);
       if (isGM()) questItems?.schedule();
       const win = globalThis.Loom?.windowManager?.get?.(MANAGER_WINDOW_ID);
       if (win?.rerender) win.rerender({ fromSync: true });
@@ -143,6 +150,13 @@ async function boot() {
     },
     onTrigger: (ach, payload) => {
       bannerQueue.enqueue(ach, store.state, payload?.targetLabel || '');
+    },
+    // Etapa seguinte com modo "offer": quem aceitou a anterior recebe a janela Aceitar/Recusar.
+    onQuestAdvanced: (quest, { actorIds }) => {
+      if (actorIds.length) sendQuestOffer(quest, actorIds).catch((error) => console.warn('[loom-achievement] Falha ao enviar a nova etapa:', error));
+    },
+    onReputationChanged: (changes) => {
+      factionItemQueue = factionItemQueue.then(() => applyFactionItems(changes));
     },
     onQuestCompleted: (quest) => consumeQuestItems({
       quest,
@@ -171,7 +185,15 @@ async function boot() {
     const next = typeof data.quantity === 'object' && data.quantity ? { ...data.quantity, value: quantity } : quantity;
     return api.put(route, { data: { ...data, quantity: next } });
   }
-  registerQuestItemSheet({ sheets, LoomItemSheet, api, isGM, getQuests: () => store.state.quests });
+  registerQuestItemSheet({
+    sheets,
+    LoomItemSheet,
+    api,
+    isGM,
+    getQuests: () => store.state.quests,
+    getViewer: () => questViewer(),
+    onOpenQuest: (quest) => { if (quest) showQuestOffer(quest); }
+  });
   // Aba "Conquistas" nas fichas; só com o motor que tem Loom.sheets.addTab (ausente em versões antigas).
   // Direto no Loom.sheets: o SDK (/_loom/sdk) é um build à parte e pode não ter o addTab ainda.
   const engineSheets = globalThis.Loom?.sheets;
@@ -205,6 +227,34 @@ async function boot() {
     readInventory,
     getActors: () => globalThis.Loom?.actors?.contents ?? []
   });
+  // Facção com item da ficha: o addon manda no nível e só ESCREVE na ficha (nunca lê de volta, então não há eco).
+  // Cada facção tem a sua cópia do item, ex. "Status (Camarilla)"; nível negativo usa o item negativo (defeito).
+  let factionItemQueue = Promise.resolve();
+  const factionTemplates = new Map();
+  async function applyFactionItems(changes) {
+    if (!isGM()) return;
+    for (const { actorId, factionId, value } of changes) {
+      const faction = (store.state.factions ?? []).find((entry) => entry.id === factionId);
+      if (!faction || !(faction.link || faction.negatives?.length)) continue;
+      const route = `/actors/${encodeURIComponent(actorId)}/items`;
+      try {
+        for (const step of factionItemPlan(await readInventory(actorId), faction, value)) {
+          if (step.op === 'delete') {
+            await api.delete(`${route}/${encodeURIComponent(step.item.id)}`);
+          } else if (step.op === 'update') {
+            await api.put(`${route}/${encodeURIComponent(step.item.id)}`, { data: writeLinkedData(step.item, step.link, step.value) });
+          } else {
+            if (!factionTemplates.has(step.link.source)) factionTemplates.set(step.link.source, await resolveRewardItem(api, step.link.source));
+            const template = factionTemplates.get(step.link.source);
+            const data = { ...writeLinkedData(template, step.link, step.value), [FACTION_ITEM_FLAG]: factionItemKey(faction.id, step.sign) };
+            await api.post(route, { name: `${template.name} (${faction.name})`, type: template.type, imgUrl: template.imgUrl ?? template.img ?? '', data });
+          }
+        }
+      } catch (error) {
+        console.error('[loom-achievement] Falha ao atualizar o item da facção na ficha:', error);
+      }
+    }
+  }
   // A chave liga as cópias de um item de missão; sem ela, a cópia arrastada para uma ficha não contaria.
   async function ensureQuestItemKey(item) {
     if (!isGM() || !isQuestItem(item) || item.actorId || itemData(item).questKey || !item.id) return;
@@ -268,9 +318,84 @@ async function boot() {
     isPlayerId,
     getSystemId: AchievementManagerWindow.context.getSystemId,
     acceptQuest: requestQuestAcceptance,
+    abandonQuest: (questId, actorId) => {
+      const quest = store.state.quests.find((entry) => entry.id === questId);
+      return quest ? requestQuestAbandon(quest, actorId) : null;
+    },
+    chooseReward: (questId, index, actorId) => requestRewardChoice(store.state.quests.find((entry) => entry.id === questId), actorId, index),
     openManager,
     onTrackChange: () => hud.render(store.state)
   };
+
+  // Desistir: o mestre tira o personagem da missão; o jogador manda o pedido pelo chat.
+  async function removeStartItemsFor(actorId, questId) {
+    for (const item of await readInventory(actorId)) {
+      if (isStartGrantOf(item, questId)) await deleteQuestItem(actorId, item, null);
+    }
+  }
+
+  async function abandonFor(questId, actorId) {
+    const result = await store.abandonQuest(questId, actorId);
+    if (result) await removeStartItemsFor(actorId, questId);
+    return result;
+  }
+
+  async function requestQuestAbandon(quest, actorId) {
+    if (isGM()) return abandonFor(quest.id, actorId);
+    const engine = globalThis.Loom;
+    const userId = engine?.user?.id;
+    if (!userId || !engine?.ChatMessage?.create) throw new Error(t('Client.NoSession'));
+    const message = await engine.ChatMessage.create({
+      content: t('Client.AbandonMessage', { title: escapeHtml(quest.title) }),
+      flags: { [QUEST_ACCEPT_SCOPE]: { abandonQuest: makeQuestAbandon(quest, actorId) } }
+    });
+    if (!message) throw new Error(t('Client.AcceptSendFailed'));
+    showToast(t('QuestLog.AbandonSentToast'), 'info');
+    return 'sent';
+  }
+
+  async function receiveQuestAbandon(message) {
+    if (!isGM()) return;
+    const request = readQuestAbandon(message, worldId);
+    const actor = globalThis.Loom?.actors?.get?.(request?.actorId);
+    if (!request || !actor || !actorCanContribute(actor, request.userId, globalThis.Loom?.user?.id)) return;
+    try {
+      await abandonFor(request.questId, request.actorId);
+    } catch (error) {
+      console.error('[loom-achievement] Falha ao desistir da missão:', error);
+      showToast(t('QuestLog.AbandonFailed'), 'error');
+    }
+  }
+
+  // Escolha de recompensa: o jogador escolhe pelo chat; o mestre entrega e tira o personagem da lista.
+  async function requestRewardChoice(quest, actorId, index) {
+    if (!quest?.rewardChoices?.[index]) throw new Error(t('Reward.Failed'));
+    if (isGM()) {
+      if (!await store.chooseReward({ questId: quest.id, actorId, index })) throw new Error(t('Reward.Failed'));
+      return;
+    }
+    const engine = globalThis.Loom;
+    const userId = engine?.user?.id;
+    if (!userId || !engine?.ChatMessage?.create) throw new Error(t('Client.NoSession'));
+    const message = await engine.ChatMessage.create({
+      content: t('Client.RewardChoiceMessage', { item: escapeHtml(quest.rewardChoices[index].name || ''), title: escapeHtml(quest.title) }),
+      flags: { [QUEST_ACCEPT_SCOPE]: { chooseReward: makeRewardChoice(quest, actorId, index) } }
+    });
+    if (!message) throw new Error(t('Client.AcceptSendFailed'));
+  }
+
+  async function receiveRewardChoice(message) {
+    if (!isGM()) return;
+    const request = readRewardChoice(message, worldId);
+    const actor = globalThis.Loom?.actors?.get?.(request?.actorId);
+    if (!request || !actor || !actorCanContribute(actor, request.userId, globalThis.Loom?.user?.id)) return;
+    try {
+      await store.chooseReward(request);
+    } catch (error) {
+      console.error('[loom-achievement] Falha ao entregar a escolha de recompensa:', error);
+      showToast(t('Reward.Failed'), 'error');
+    }
+  }
 
   // Uso de item ("Usar item"): o mestre aplica, um de cada vez; o jogador manda o pedido pelo chat.
   let questUseQueue = Promise.resolve();
@@ -417,6 +542,7 @@ async function boot() {
     userId: globalThis.Loom?.user?.id ?? '',
     isGM: isGM(),
     actors: globalThis.Loom?.actors?.contents ?? [],
+    quests: store.state.quests,
     groupActorType: store.state.groupActorType || '',
     isPlayerId
   });
@@ -425,17 +551,62 @@ async function boot() {
   async function showQuestOffer(quest, { actorId = '' } = {}) {
     const state = questStateFor(quest, questViewer());
     if (!state) return;
+    // Quem pode escolher a recompensa desta missão (mestre ou dono do personagem pendente).
+    const choiceActorId = (quest.rewardChoicePending ?? []).find((id) => isGM()
+      || (globalThis.Loom?.actors?.contents ?? []).some((actor) => actor.id === id && actorCanContribute(actor, globalThis.Loom?.user?.id))) ?? '';
     try {
       await openQuestOffer(quest, {
         state,
+        factions: store.state.factions,
+        choosing: Boolean(choiceActorId),
         onAccept: async () => {
           const accepted = await requestQuestAcceptance(quest, { actorId });
           if (accepted === false && !isGM()) showToast(t('QuestLog.AcceptSentToast'), 'info');
         },
-        onDeliver: () => requestQuestTurnIn(quest)
+        onDeliver: () => requestQuestTurnIn(quest),
+        onChoose: async (index) => {
+          await requestRewardChoice(quest, choiceActorId, index);
+          showToast(t('Reward.Sent'), 'info');
+        }
       });
     } catch (error) {
       showToast(error.message || t('Client.AcceptFailed'), 'warning');
+    }
+  }
+
+  // Reputação: banner "+10 Camarilla" quando muda um valor de personagem que o cliente enxerga (diff entre syncs).
+  let lastReputation = null;
+  function announceReputation(state) {
+    const before = lastReputation;
+    lastReputation = structuredClone(state?.reputation ?? {});
+    if (!before) return;
+    const viewer = questViewer();
+    for (const change of reputationChanges(before, lastReputation)) {
+      const actor = viewer.actors.find((entry) => entry.id === change.actorId);
+      if (!isGM() && !actorCanContribute(actor, viewer.userId)) continue;
+      const faction = (state.factions ?? []).find((entry) => entry.id === change.factionId);
+      if (!faction) continue;
+      bannerQueue.enqueue({
+        title: `${formatDelta(change.delta)} ${faction.name}`,
+        kicker: `${actor?.name ?? ''} · ${t('Reputation.Banner')}`,
+        icon: faction.icon || 'fa-solid fa-handshake'
+      }, state);
+    }
+  }
+
+  // "Nova etapa": banner para quem enxerga a etapa quando ela sai de oculta/disponível (transição, não o estado inicial).
+  const chainSeen = new Map();
+  function announceChainSteps(state) {
+    const quests = state?.quests ?? [];
+    const viewer = questViewer();
+    for (const quest of quests) {
+      const before = chainSeen.get(quest.id);
+      chainSeen.set(quest.id, quest.status);
+      // Só a liberação da etapa (oculta → disponível/ativa); aceite normal e re-sync não disparam.
+      if (before !== 'hidden' || quest.status === 'hidden' || !isChainStep(quest, quests, state.arcs)) continue;
+      const seen = quest.status === 'active' ? (isGM() || isQuestVisibleToViewer(quest, viewer))
+        : quest.status === 'available' && (isGM() || questStateFor(quest, viewer) !== null);
+      if (seen) bannerQueue.enqueue({ title: quest.title, kicker: t('Chain.NewStep'), icon: quest.icon || 'fa-solid fa-scroll' }, state);
     }
   }
 
@@ -531,6 +702,8 @@ async function boot() {
     receiveQuestUse(message);
     receiveQuestOffer(message);
     receiveQuestTurnIn(message);
+    receiveQuestAbandon(message);
+    receiveRewardChoice(message);
   });
   socket?.on?.('actor.updated', syncQuestMarkers);
   LoomHooks.once('ready', syncQuestMarkers);
@@ -579,10 +752,14 @@ async function boot() {
     for (const item of worldQuestItems()) await ensureQuestItemKey(item);
     questItems.schedule();
   }
-  if (isGM() && store.state.quests.some((quest) => quest.status === 'available')) {
+  // Pedidos de aceite e de escolha de recompensa que chegaram com o mestre offline.
+  if (isGM() && store.state.quests.some((quest) => quest.status === 'available' || quest.rewardChoicePending?.length)) {
     try {
       const history = await api.get(`/chat-messages?worldId=${encodeURIComponent(worldId)}&limit=100`);
-      for (const message of history ?? []) await receiveQuestAcceptance(message);
+      for (const message of history ?? []) {
+        await receiveQuestAcceptance(message);
+        await receiveRewardChoice(message);
+      }
     } catch (error) {
       console.warn('[loom-achievement] Falha ao consultar aceites recentes:', error);
     }

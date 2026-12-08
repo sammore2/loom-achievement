@@ -43,6 +43,31 @@ export function readQuestTurnIn(message, worldId) {
     : null;
 }
 
+/** Jogador abandona a missão com um personagem dele; o mestre tira esse personagem. */
+export function makeQuestAbandon(quest, actorId) {
+  return { questId: quest.id, actorId: actorId || '' };
+}
+
+export function readQuestAbandon(message, worldId) {
+  const request = readFlag(message, worldId, 'abandonQuest');
+  return typeof request?.questId === 'string' && typeof request.actorId === 'string' && request.actorId
+    ? { questId: request.questId, actorId: request.actorId, userId: message.userId }
+    : null;
+}
+
+/** Jogador escolhe uma das recompensas de escolha (`index` em quest.rewardChoices). */
+export function makeRewardChoice(quest, actorId, index) {
+  return { questId: quest.id, actorId: actorId || '', index };
+}
+
+export function readRewardChoice(message, worldId) {
+  const request = readFlag(message, worldId, 'chooseReward');
+  return typeof request?.questId === 'string' && typeof request.actorId === 'string' && request.actorId
+    && Number.isInteger(request.index)
+    ? { questId: request.questId, actorId: request.actorId, index: request.index, userId: message.userId }
+    : null;
+}
+
 function readFlag(message, worldId, key) {
   if (!message?.userId || message.worldId !== worldId) return null;
   let flags = message.flags;
